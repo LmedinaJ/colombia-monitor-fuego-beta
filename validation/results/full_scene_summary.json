@@ -1,0 +1,81 @@
+{
+  "old_blocks": {
+    "method": "cloudsen12",
+    "files": {
+      "classes": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_out/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/cloudsen12_classes_10m.tif",
+      "clear": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_out/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/cloudsen12_clear_mask_10m.tif"
+    },
+    "seconds": 491.09771879191976,
+    "retained_pixels": 82478703,
+    "valid_pixels": 120560399,
+    "no_data_pixels": 1,
+    "class_pixels": {
+      "clear": 82478703,
+      "thick cloud": 3976358,
+      "thin cloud": 32895580,
+      "cloud shadow": 1209758
+    },
+    "device": "cpu",
+    "resampling": "nearest"
+  },
+  "blended": {
+    "method": "cloudsen12",
+    "files": {
+      "classes": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_blend/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/cloudsen12_classes_10m.tif",
+      "clear": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_blend/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/cloudsen12_clear_mask_10m.tif"
+    },
+    "seconds": 731.4200514589902,
+    "retained_pixels": 82700711,
+    "valid_pixels": 120560399,
+    "no_data_pixels": 1,
+    "class_pixels": {
+      "clear": 82700711,
+      "thick cloud": 3839043,
+      "thin cloud": 33047024,
+      "cloud shadow": 973621
+    },
+    "device": "cpu",
+    "resampling": "nearest"
+  },
+  "scl": {
+    "method": "scl",
+    "files": {
+      "clear": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_out/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/scl_clear_mask_10m.tif"
+    },
+    "seconds": 2.5152167500928044,
+    "valid_pixels": 120560400,
+    "no_data_pixels": 0,
+    "retained_pixels": 84788152,
+    "excluded_classes": [
+      0,
+      1,
+      3,
+      8,
+      9,
+      10
+    ]
+  },
+  "omnicloudmask": {
+    "method": "omnicloudmask",
+    "files": {
+      "classes": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_out/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/omnicloudmask_classes_10m.tif",
+      "clear": "/private/tmp/claude-501/-Users-lujem-Documents-GAIA-Scripts-MBCOLOMBIA-GITHUB/98b918fc-42bd-456e-a20a-4ba5ab9bc3d8/scratchpad/masks_out/S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712/omnicloudmask_clear_mask_10m.tif"
+    },
+    "seconds": 660.683019499993,
+    "retained_pixels": 85521588,
+    "valid_pixels": 120560400,
+    "no_data_pixels": 0,
+    "class_pixels": {
+      "clear": 85521588,
+      "thick cloud": 5849626,
+      "thin cloud": 26904764,
+      "cloud shadow": 2284422
+    },
+    "device": "cpu",
+    "input_bands": [
+      "B04",
+      "B03",
+      "B8A"
+    ]
+  }
+}

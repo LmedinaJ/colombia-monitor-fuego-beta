@@ -1,0 +1,70 @@
+# Configuración local (Windows o Linux). Las rutas relativas parten de la carpeta desde donde se ejecuta.
+
+[search]
+start_date = "2026-01-01"    # UTC, inclusivo
+end_date = "2026-02-01"      # UTC, exclusivo
+sources = ["earth-search"]   # earth-search, planetary-computer
+tiles = []                   # tiles MGRS; vacío usa tiles_file
+tiles_file = ""              # un tile por línea; vacío usa colombia_tiles.txt
+
+[run]
+output_dir = "work/scenes"
+all_scenes = true            # false se detiene tras max_scenes
+max_scenes = 2
+pending_only = true          # con all_scenes = false, max_scenes cuenta escenas que aún no están en GCS
+scene_workers = 3            # escenas a la vez, de 1 a 8
+cleanup_after_upload = true  # borra los ráster locales cuando la escena ya está en GCS
+install_dependencies = false
+
+[download]
+workers = 13                 # archivos por escena a la vez, de 1 a 16
+attempts = 3
+
+[gcs]
+enabled = true
+root = "gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY/SINGLE_MOSAICS"
+project = "mapbiomas-fire-485203"
+upload_workers = 6           # archivos por escena a la vez, de 1 a 16
+chunk_mib = 16               # los archivos más grandes se suben en partes de este tamaño
+attempts = 6
+report_every_s = 120         # segundos mínimos entre copias del registro a GCS
+
+[preview]
+enabled = false              # cuadrícula original y SCL al final de la corrida
+show = true
+max_scenes = 5
+max_side = 1000
+
+[masks]
+methods = ["scl", "cloudsen12", "omnicloudmask"]
+output_dir = "work/masks"
+weights_dir = "work/cloud_models"
+device = "auto"                    # auto, cpu, cuda, mps
+# Clases SCL excluidas por cada perfil. 0 sin datos, 1 saturado, 2 oscuro, 3 sombra de nube, 4 vegetación,
+# 5 sin vegetación, 6 agua, 7 sin clasificar, 8 nube media, 9 nube alta, 10 cirro delgado, 11 nieve
+scl_profiles = { default = [0, 1, 3, 8, 9, 10], clouds = [8, 9], clouds_cirrus = [8, 9, 10] }
+cloudsen12_resampling = "nearest"  # bandas de 20 m y 60 m a 10 m
+cloudsen12_window = 510            # múltiplo de 6; el modelo se entrenó con parches de 509 píxeles
+cloudsen12_stride = 330            # múltiplo de 6; las ventanas traslapadas se mezclan
+omnicloudmask_nir = "B8A"          # B8A como en el cargador del paquete, o B08
+omnicloudmask_resampling = "bilinear"
+omnicloudmask_patch = 1000
+omnicloudmask_overlap = 300
+omnicloudmask_version = 4.0
+
+[mosaic]
+method = "minnbr"            # minnbr conserva el píxel con el menor NBR; median es la mediana por píxel
+mask_classes = [8, 9]        # clases SCL excluidas del mosaico; 0 (sin datos) siempre se excluye
+# Bandas escritas por tile, más dayOfYear. Nombres: blue green red rededge1 rededge2 rededge3 nir nir08 swir1 swir2;
+# grupos: "all" (las diez) y "core" (blue green red nir swir1 swir2). NIR y SWIR2 siempre se leen para el puntaje.
+bands = ["blue", "green", "red", "rededge1", "rededge2", "rededge3", "nir", "nir08", "swir1", "swir2"]
+warp = "gdal"                # gdal: un warp de GDAL por banda y escena. index: píxeles de origen calculados una vez por ventana (más rápido)
+country = "colombia"
+# Los tiles van a <output_root>/<MÉTODO>/<AAAA_MM>/_month_tiles, separados de CHUNKS de M1 y COG de M2.
+output_root = "gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY"
+work_dir = "work/mosaic"
+window = 1024                # píxeles de salida por ventana de procesamiento, múltiplo de 512
+workers = 0                  # ventanas procesadas a la vez; 0 usa todos los núcleos
+compression = "deflate"      # deflate, lzw o zstd
+download_workers = 6         # archivos de una escena descargados a la vez
+regions = "16s0_U649udFVTXGRwHHjsHbHFv3WKD98"   # regiones de monitoreo: id de archivo de Drive o ZIP local, usado por region_mosaic.py

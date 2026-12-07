@@ -1,0 +1,174 @@
+{
+  "product_id": "S2C_MSIL2A_20260104T151731_N0511_R125_T18NYG_20260104T182712.SAFE",
+  "window": {
+    "row": 6000,
+    "col": 6000,
+    "height": 2040,
+    "width": 2040
+  },
+  "valid_pixels": 4161600,
+  "cloudsen12": {
+    "device": "cpu",
+    "model_bands": [
+      "B01",
+      "B02",
+      "B03",
+      "B04",
+      "B05",
+      "B06",
+      "B07",
+      "B08",
+      "B8A",
+      "B09",
+      "B11",
+      "B12"
+    ],
+    "pipeline_bands": [
+      "B01",
+      "B02",
+      "B03",
+      "B04",
+      "B05",
+      "B06",
+      "B07",
+      "B08",
+      "B8A",
+      "B09",
+      "B11",
+      "B12"
+    ],
+    "reflectance_range": {
+      "min": 9.999999747378752e-05,
+      "p50": 0.11159999668598175,
+      "p99": 0.5218999981880188,
+      "max": 0.9291999936103821
+    },
+    "experiments": {
+      "reference_fractions": {
+        "clear": 73.287,
+        "thick cloud": 13.295,
+        "thin cloud": 8.238,
+        "cloud shadow": 5.18
+      },
+      "blocks_halo60_vs_single_pass": {
+        "same_class_pct": 78.45,
+        "same_clear_decision_pct": 91.213,
+        "clear_pct_reference": 73.287,
+        "clear_pct_other": 75.41
+      },
+      "blocks_halo0_vs_single_pass": {
+        "same_class_pct": 77.927,
+        "same_clear_decision_pct": 90.869,
+        "clear_pct_reference": 73.287,
+        "clear_pct_other": 75.341
+      },
+      "bilinear_vs_nearest": {
+        "same_class_pct": 97.62,
+        "same_clear_decision_pct": 97.947,
+        "clear_pct_reference": 73.287,
+        "clear_pct_other": 71.257
+      },
+      "controls_wrong_inputs": {
+        "digital_numbers_0_10000": {
+          "same_class_pct": 73.143,
+          "same_clear_decision_pct": 81.303,
+          "clear_pct_reference": 73.287,
+          "clear_pct_other": 65.103
+        },
+        "offset_minus_0.1_applied_twice": {
+          "same_class_pct": 75.489,
+          "same_clear_decision_pct": 76.925,
+          "clear_pct_reference": 73.287,
+          "clear_pct_other": 96.211
+        },
+        "blue_and_red_swapped": {
+          "same_class_pct": 94.457,
+          "same_clear_decision_pct": 96.082,
+          "clear_pct_reference": 73.287,
+          "clear_pct_other": 72.399
+        }
+      }
+    }
+  },
+  "omnicloudmask": {
+    "experiments": {
+      "reference_fractions": {
+        "clear": 78.096,
+        "thick cloud": 0.891,
+        "thin cloud": 20.833,
+        "cloud shadow": 0.181
+      },
+      "b08_vs_b8a": {
+        "same_class_pct": 99.187,
+        "same_clear_decision_pct": 99.488,
+        "clear_pct_reference": 78.096,
+        "clear_pct_other": 78.212
+      },
+      "b8a_nearest_vs_bilinear": {
+        "same_class_pct": 99.602,
+        "same_clear_decision_pct": 99.729,
+        "clear_pct_reference": 78.096,
+        "clear_pct_other": 77.91
+      },
+      "reflectance_vs_raw_values": {
+        "same_class_pct": 100.0,
+        "same_clear_decision_pct": 100.0,
+        "clear_pct_reference": 78.096,
+        "clear_pct_other": 78.096
+      },
+      "control_blue_instead_of_green": {
+        "same_class_pct": 94.257,
+        "same_clear_decision_pct": 97.055,
+        "clear_pct_reference": 78.096,
+        "clear_pct_other": 75.939
+      }
+    }
+  },
+  "between_methods": {
+    "cloudsen12_vs_omnicloudmask": {
+      "same_class_pct": 80.885,
+      "same_clear_decision_pct": 93.346,
+      "clear_pct_reference": 73.287,
+      "clear_pct_other": 78.096
+    },
+    "cloudsen12_vs_scl": {
+      "same_class_pct": 86.147,
+      "same_clear_decision_pct": 92.792,
+      "clear_pct_reference": 73.287,
+      "clear_pct_other": 80.385
+    },
+    "omnicloudmask_vs_scl": {
+      "same_class_pct": 78.493,
+      "same_clear_decision_pct": 97.516,
+      "clear_pct_reference": 78.096,
+      "clear_pct_other": 80.385
+    },
+    "scl_cloud_pct": 19.615,
+    "confusion_rows_cloudsen12_cols_omnicloudmask": [
+      [
+        3011515,
+        1817,
+        35233,
+        1342
+      ],
+      [
+        1346,
+        34844,
+        515626,
+        1479
+      ],
+      [
+        26720,
+        235,
+        315473,
+        405
+      ],
+      [
+        210458,
+        178,
+        639,
+        4290
+      ]
+    ]
+  }
+}

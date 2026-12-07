@@ -1,0 +1,24 @@
+[project]
+name = "s2-gcs-pipeline"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "rasterio>=1.4",
+    "requests",
+    "pystac-client",
+    "google-cloud-storage>=2.16,<4",
+    "psutil",
+    "pyproj",
+    "numpy",
+    "matplotlib",
+    "pandas",
+    "shapely>=2",
+    "geopandas",
+    "scikit-learn==1.6.1",     # la misma versión que Colab: un modelo guardado en una versión no se lee bien en otra
+    "joblib",
+    "earthengine-api",
+    "tomli; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+masks = ["cloudsen12_models==1.0.2", "omnicloudmask==1.8.0"]

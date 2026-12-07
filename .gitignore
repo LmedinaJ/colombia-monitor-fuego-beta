@@ -1,0 +1,20 @@
+# Entorno y cachés
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+
+# Corrida local (config.local.toml y monitor.toml)
+work/
+trabajo/
+muestras/
+
+# Datos y modelos generados
+*.zip
+*.joblib
+*.csv
+
+# Credenciales
+.env
+*.pem
+*.key

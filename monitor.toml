@@ -1,0 +1,45 @@
+# Configuración de la corrida automática. monitor.py lee este archivo.
+# Las opciones de la línea de comandos (--mes, --regiones, ...) cambian esto solo en esa corrida.
+
+[corrida]
+mes = "2025-02"
+regiones = [1]              # [1, 3, 5] o "todas"
+max_escenas = 1             # escenas por región. Quita la línea para procesar todas
+
+[descarga]                  # las escenas se bajan de la fuente, no de GCS
+fuente = "earth-search"     # o "planetary-computer"
+tiles = []                  # vacío: se calculan con las escenas del mes de referencia
+mes_referencia = "2025-02"  # un mes que ya esté completo en GCS, solo para saber qué tiles tocan las regiones
+trabajadores = 6            # descargas en paralelo por escena
+guardar_en_gcs = false      # true: además sube la escena al archivo de GCS, como run.py
+
+[modelo]
+modo = "unico"              # "unico": un modelo para todas las regiones | "por_region"
+nombre = "rf_r01_2025-02"   # modo unico
+# por_region = { 1 = "rf_r01_2025-02", 3 = "rf_r03_2025-04" }   # modo por_region
+entrenar_si_falta = true    # si el modelo no está en GCS, se entrena con las muestras y se guarda
+
+[entrenamiento]             # solo si hay que entrenar
+arboles = 100
+profundidad = 0             # 0 = sin límite
+minimo_por_hoja = 2
+
+[clasificacion]
+excluir_scl = [0, 1, 3, 8, 9, 10]
+umbral = 0.5
+reemplazar = false          # true: clasifica otra vez las escenas que ya están en GCS y reemplaza sus imágenes de GEE
+
+[salida]
+gee = "prueba"              # "prueba": no crea imágenes en GEE | "crear": las crea
+
+[rutas]
+proyecto = "mapbiomas-fire-485203"
+escenas = "gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY/SINGLE_MOSAICS"
+regiones = "gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/MONITOR_01/AUXILIARY_DATA/regiones_samples_fuego_colombia_v1.geojson"
+modelos = "gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/MONITOR_01/MODELS"
+resultados = "gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/MONITOR_01/RF_DAILY"   # una subcarpeta por región y mes
+muestras = "muestras"       # carpeta con los CSV samples_minnbr_*.csv (por ahora local)
+gee_proyecto = "mapbiomas-fire-485203"   # proyecto con el que se inicia Earth Engine (cuota y tareas): el de fire
+# gee_coleccion está en el proyecto mapbiomas-colombia: la cuenta necesita permiso de escritura ahí
+gee_coleccion = "projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/MONITOR_01/RF_DAILY/rf_monitor_fuego"
+trabajo = "trabajo"         # carpeta local temporal y de informes
