@@ -159,6 +159,23 @@ def source_scenes(config: MonitorConfig, geometry, tiles: list[str]) -> list[dic
     return rows[:config.corrida.max_escenas] if config.corrida.max_escenas else rows
 
 
+_windows: dict = {}
+
+
+def _windows_for(config: MonitorConfig, client, bundle, month: str):
+    """El MonthWindows del mes si el modelo usa ventanas (se reutiliza entre escenas del mismo mes); si no, None."""
+    from .month_windows import WINDOW_FEATURES, MonthWindows, gcs_locator
+    from .scene_access import SceneArchive
+    if not any(name in WINDOW_FEATURES for name in (bundle.get("features") or ())):
+        return None
+    root = config.rutas.escenas.rstrip("/").removesuffix("/SINGLE_MOSAICS")
+    key = (root, month)
+    if key not in _windows:
+        _windows[key] = MonthWindows(gcs_locator(client, root), month, cache_dir=work_dir(config) / "ventanas_promedio",
+                                     env=SceneArchive(client, config.rutas.escenas).read_env)
+    return _windows[key]
+
+
 def fetch_and_classify(config: MonitorConfig, client, write_client, scene: dict, geometry, bundle, *, tag: str,
                        out_uri: str, existing: set, log=print) -> dict:
     """Baja la escena de la fuente, la clasifica de disco, sube el resultado y borra los archivos locales.
@@ -184,7 +201,8 @@ def fetch_and_classify(config: MonitorConfig, client, write_client, scene: dict,
                          workers=6, chunk_mib=8, attempts=3)
         result = classify_downloaded(folder, calibration, geometry, bundle, work_dir(config) / "clasificacion", out_uri,
                                      name, write_client=write_client, threshold=k.umbral, exclude=tuple(k.excluir_scl),
-                                     overwrite=k.reemplazar)
+                                     overwrite=k.reemplazar, tile=scene["tile"],
+                                     windows=_windows_for(config, client, bundle, scene["day"][:7]))
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     if result["status"] == "done" and name in existing:

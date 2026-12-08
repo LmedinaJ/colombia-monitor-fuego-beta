@@ -9,8 +9,11 @@ import numpy as np
 
 from .config import split_gcs_root
 from .fire_rf import FEATURES, SCENE_FEATURES, scene_matrix, unsupported_features
+from . import month_stats
+from .month_stats import MONTH_FEATURES, STAT_BANDS
+from .month_windows import WINDOW_FEATURES, MonthWindows, gcs_locator
 from .units import DEFAULT_PIXEL_M
-from .scene_access import BAND_FILES, EXCLUDE_SCL, SceneArchive, reflectance
+from .scene_access import BAND_FILES, EXCLUDE_SCL, SceneArchive, corrected_calibration, quantize, reflectance
 
 MASKED = 255
 
@@ -25,8 +28,8 @@ def _refuse_lags(bundle):
     if missing:
         raise NotImplementedError(
             f"Este modelo usa bandas que una escena diaria no da: {', '.join(missing)}. La clasificación diaria "
-            f"solo calcula las que salen de las seis bandas de la escena ({', '.join(SCENE_FEATURES)}): "
-            "entrena con esas.")
+            f"solo calcula las que salen de las seis bandas de la escena ({', '.join(SCENE_FEATURES)}), las del mes "
+            f"({', '.join(MONTH_FEATURES)}) y las ventanas ({', '.join(WINDOW_FEATURES)}): entrena con esas.")
 
 
 def _fire_column(model) -> int:
@@ -34,13 +37,19 @@ def _fire_column(model) -> int:
 
 
 def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, threshold: float = 0.5, shift=None,
-                   strip_rows: int = 512, exclude=EXCLUDE_SCL, chunk: int = 1_000_000, pixel_m: int | None = None):
+                   strip_rows: int = 512, exclude=EXCLUDE_SCL, chunk: int = 1_000_000, pixel_m: int | None = None,
+                   minmax: str = "mes", month_scenes=(), windows=None, tile: str = ""):
     """Clasifica la parte de una escena que cae en region (geometría EPSG:4326). pixel_m es 20 (la malla de la capa
     SCL) o 10 (la malla de B08); None toma la del entrenamiento del modelo, 20 si no la indica; las otras bandas y SCL se leen en esa malla con vecino más cercano, como hace GEE
     cuando muestrea a esa escala.
     Escribe out_path con 2 bandas: fuego (1 fuego, 0 no fuego, 255 nube, sombra, sin datos o fuera de la región)
     y probabilidad de fuego (0 a 100, 255 donde está enmascarado). Devuelve un dict con los conteos, o None cuando la escena
-    no llega a la región."""
+    no llega a la región.
+    NBR2_min, AWEInsh_min y BAI_max, si el modelo las usa, salen de las escenas diarias: con minmax "escena" es el valor de
+    esta escena; con "mes" es el mínimo o máximo entre esta escena y month_scenes (las otras del mismo tile, como lista de
+    dicts con base y calibration). Sin otras escenas, "mes" da lo mismo que "escena".
+    Las ventanas (NDVI_12m_pre, ...) se leen con windows, un MonthWindows del mes de la escena; tile identifica la franja
+    en su cache. Si el modelo usa ventanas y no se da windows, falla."""
     import geopandas as gpd
     import rasterio
     from rasterio.enums import Resampling
@@ -50,6 +59,13 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
 
     shift = shift or {}
     _refuse_lags(bundle)
+    if minmax not in ("mes", "escena"):
+        raise ValueError('minmax debe ser "mes" o "escena".')
+    names = tuple(bundle.get("features") or FEATURES)
+    wanted = [name for name in names if name in MONTH_FEATURES]
+    wanted_windows = [name for name in names if name in WINDOW_FEATURES]
+    if wanted_windows and windows is None:
+        raise ValueError(f"El modelo usa las ventanas {', '.join(wanted_windows)}: pasa windows (un MonthWindows del mes).")
     trained = bundle.get("pixel_m")
     explicit = pixel_m is not None
     pixel_m = pixel_m or trained or DEFAULT_PIXEL_M
@@ -61,6 +77,7 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
     model = bundle["model"]
     column = _fire_column(model)
     started = time.time()
+    calibration = corrected_calibration(base, calibration)      # el offset del manifiesto no siempre es el del archivo
 
     def read_on(src, bounds, rows, width):
         part = from_bounds(*bounds, transform=src.transform).round_offsets().round_lengths()
@@ -85,6 +102,12 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
         probability = np.full((height, width), MASKED, dtype="uint8")
         sources = {name: rasterio.open(f"{base}/{band}.tif") for name, band in BAND_FILES.items()}
         scl_file = rasterio.open(f"{base}/SCL.tif")
+        others = []
+        if wanted and minmax == "mes":
+            for other in month_scenes:
+                others.append(dict(
+                    calibration=corrected_calibration(other["base"], other["calibration"]), scl=rasterio.open(f"{other['base']}/SCL.tif"),
+                    sources={name: rasterio.open(f"{other['base']}/{BAND_FILES[name]}.tif") for name in STAT_BANDS}))
         counts = dict(region_pixels=int(inside.sum()), valid=0, fire=0, pixel_m=pixel_m)
         try:
             for row0 in range(0, height, strip_rows):
@@ -94,11 +117,30 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
                 usable = (~np.isin(read_on(scl_file, bounds, rows, width), exclude)) & inside[row0:row0 + rows]
                 if not usable.any():
                     continue
-                arrays = {}
+                arrays, raw = {}, {}
                 for name, src in sources.items():
                     dn = read_on(src, bounds, rows, width)
-                    arrays[name] = reflectance(dn[usable], calibration[BAND_FILES[name]], shift.get(name, 0.0))
-                features = scene_matrix(bundle.get("features") or FEATURES, **arrays)
+                    raw[name] = reflectance(dn[usable], calibration[BAND_FILES[name]], shift.get(name, 0.0))
+                    arrays[name] = quantize(raw[name]) if bundle.get("quantized") else raw[name]
+                extra = {}
+                if wanted:
+                    # Con la reflectancia sin truncar, como en el mosaico mensual
+                    stats = month_stats.combine(None, month_stats.scene_indices(**{n: raw[n] for n in STAT_BANDS}))
+                    for other in others:
+                        ok = ~np.isin(read_on(other["scl"], bounds, rows, width)[usable], exclude)
+                        reflect = {}
+                        for name, src in other["sources"].items():
+                            dn = read_on(src, bounds, rows, width)[usable]
+                            ok &= dn > 0
+                            reflect[name] = reflectance(dn, other["calibration"][BAND_FILES[name]], shift.get(name, 0.0))
+                        stats = month_stats.combine(stats, month_stats.scene_indices(**reflect), ok)
+                    extra = {name: month_stats.rounded(name, stats[name]) for name in wanted}
+                if wanted_windows:
+                    strip_transform = scl_src.window_transform(strip)
+                    key = f"{tile}_{pixel_m}m_{strip_transform.c:.1f}_{strip_transform.f:.1f}_{rows}x{width}"
+                    values = windows.strip(key, strip_transform, rows, width, scl_src.crs)
+                    extra.update({name: values[name][usable] for name in wanted_windows})
+                features = scene_matrix(names, extra=extra, **arrays)
                 proba = np.concatenate([model.predict_proba(features[i:i + chunk])[:, column]
                                         for i in range(0, len(features), chunk)])
                 fire_strip, probability_strip = fire[row0:row0 + rows], probability[row0:row0 + rows]
@@ -110,6 +152,10 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
             for src in sources.values():
                 src.close()
             scl_file.close()
+            for other in others:
+                other["scl"].close()
+                for src in other["sources"].values():
+                    src.close()
         crs = scl_src.crs
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -126,15 +172,33 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
 
 def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_dir, out_uri, *, write_client=None,
                     tag: str = "", days=None, limit: int | None = None, threshold: float = 0.5, shift=None,
-                    exclude=EXCLUDE_SCL, overwrite: bool = False, local: bool = False, pixel_m: int | None = None, log=print):
+                    exclude=EXCLUDE_SCL, overwrite: bool = False, local: bool = False, pixel_m: int | None = None,
+                    minmax: str = "mes", hasta_fecha: bool = False, monthly_root: str | None = None,
+                    mosaic_method: str = "MINNBR", window_median: str = "promedio", log=print):
     """Clasifica las escenas una a una. Cada resultado se escribe en work_dir, se sube a out_uri (una carpeta gs://)
     con write_client y se borra de work_dir. Una escena que ya está en out_uri se salta, salvo que overwrite sea True;
     entonces se clasifica de nuevo y se reemplaza. days limita las fechas, limit el número de escenas y exclude
     es la lista de clases SCL que quedan sin clasificar. Con local los archivos de cada escena se descargan a work_dir
-    y se leen del disco, y se borran después de la escena. Devuelve una tabla con los resultados."""
+    y se leen del disco, y se borran después de la escena. Devuelve una tabla con los resultados.
+    NBR2_min, AWEInsh_min y BAI_max (si el modelo las usa): con minmax "mes" son el mínimo o máximo entre las escenas del
+    mismo tile de scenes (con una sola, el valor de esa escena); con hasta_fecha solo cuentan las de ese día o anteriores.
+    Con "escena" es el valor de la propia escena. "mes" lee todas esas escenas, así que no funciona con local=True.
+    Las ventanas (NDVI_12m_pre, ...) salen de los mosaicos mensuales COG de monthly_root (la carpeta MONTHLY; por defecto la
+    que contiene a root), carpeta mosaic_method, y se guardan en work_dir/ventanas_<mediana> para las escenas del mismo tile y mes.
+    window_median: forma de la mediana de los meses (promedio, menor o mayor; ver month_windows)."""
     import pandas as pd
     from google.api_core.exceptions import PreconditionFailed
     _refuse_lags(bundle)      # falla antes de listar y bajar nada
+    if minmax not in ("mes", "escena"):
+        raise ValueError('minmax debe ser "mes" o "escena".')
+    uses_month = any(name in MONTH_FEATURES for name in (bundle.get("features") or FEATURES))
+    uses_windows = any(name in WINDOW_FEATURES for name in (bundle.get("features") or FEATURES))
+    if monthly_root is None:
+        monthly_root = root.rstrip("/").removesuffix("/SINGLE_MOSAICS")
+    locate = gcs_locator(client, monthly_root, mosaic_method) if uses_windows else None
+    windows_by_month = {}
+    if uses_month and minmax == "mes" and local:
+        raise NotImplementedError('Con local=True usa minmax="escena": "mes" necesita leer las otras escenas del tile.')
     archive = SceneArchive(client, root)
     write_client = write_client or client
     out_bucket, out_prefix = split_gcs_root(out_uri)
@@ -153,19 +217,33 @@ def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_
             rows.append(dict(day=scene["day"], tile=scene["tile"], file=name, status="exists"))
             continue
         local_path = work_dir / name
+        windows = None
+        if uses_windows:
+            month = scene["day"][:7]
+            if month not in windows_by_month:
+                windows_by_month[month] = MonthWindows(locate, month, cache_dir=work_dir / f"ventanas_{window_median}",
+                                                  env=archive.read_env, median=window_median)
+            windows = windows_by_month[month]
+        others = []
+        if uses_month and minmax == "mes":
+            others = [dict(base=archive.path(o), calibration=archive.calibration(o)) for o in scenes
+                      if o["tile"] == scene["tile"] and o["product"] != scene["product"]
+                      and (not hasta_fecha or o["day"] <= scene["day"])]
         if local_files:
             folder = work_dir / "escena" / scene["product"]
             try:
                 archive.download(scene, folder)
                 result = classify_scene(str(folder), archive.calibration(scene), region, bundle, local_path,
-                                        threshold=threshold, shift=shift, exclude=exclude, pixel_m=pixel_m)
+                                        threshold=threshold, shift=shift, exclude=exclude, pixel_m=pixel_m,
+                                        minmax=minmax, windows=windows, tile=scene["tile"])
             finally:
                 shutil.rmtree(folder, ignore_errors=True)
         else:
             # El token de acceso dura una hora: se renueva en cada escena para que una corrida larga no se caiga
             with archive.read_env():
                 result = classify_scene(archive.path(scene), archive.calibration(scene), region, bundle, local_path,
-                                        threshold=threshold, shift=shift, exclude=exclude, pixel_m=pixel_m)
+                                        threshold=threshold, shift=shift, exclude=exclude, pixel_m=pixel_m,
+                                        minmax=minmax, month_scenes=others, windows=windows, tile=scene["tile"])
         if result is None:
             log(f"{number}/{len(chosen)} {scene['day']} {scene['tile']}: no toca la region")
             rows.append(dict(day=scene["day"], tile=scene["tile"], file=name, status="outside"))
@@ -187,11 +265,15 @@ def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_
         rows.append(dict(day=scene["day"], tile=scene["tile"], file=name, status="overwritten" if existed else "done",
                          region_pixels=result["region_pixels"], clear_pixels=valid,
                          fire_pixels=result["fire"], seconds=result["seconds"]))
+    for month, item in windows_by_month.items():
+        if item.missing:
+            log(f"Aviso: a las ventanas de {month} les faltan mosaicos mensuales de {', '.join(sorted(item.missing))}: "
+                "esos meses cuentan como sin dato.")
     return pd.DataFrame(rows)
 
 
 def classify_downloaded(folder, calibration, region, bundle, work_dir, out_uri, name, *, write_client, threshold=0.5,
-                        shift=None, exclude=EXCLUDE_SCL, overwrite=False, pixel_m=None):
+                        shift=None, exclude=EXCLUDE_SCL, overwrite=False, pixel_m=None, minmax="escena", windows=None, tile=""):
     """Clasifica una escena que ya está en folder (los archivos de la escena en disco) y sube el resultado a out_uri/name.
     Devuelve un dict con el estado done, overwritten, exists u outside, y los conteos."""
     from google.api_core.exceptions import PreconditionFailed
@@ -199,7 +281,7 @@ def classify_downloaded(folder, calibration, region, bundle, work_dir, out_uri, 
     work_dir.mkdir(parents=True, exist_ok=True)
     local_path = work_dir / name
     result = classify_scene(str(folder), calibration, region, bundle, local_path, threshold=threshold, shift=shift,
-                            exclude=exclude, pixel_m=pixel_m)
+                            exclude=exclude, pixel_m=pixel_m, minmax=minmax, windows=windows, tile=tile)
     if result is None:
         return dict(file=name, status="outside")
     bucket, prefix = split_gcs_root(out_uri)

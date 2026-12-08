@@ -21,16 +21,18 @@ Colab ingest_to_gee / monitor.py        → una imagen de GEE por escena (colecc
 
 ### Cómo correrlo
 
-1. En local, arma el ZIP: `uv run python package.py` (genera `s2_gcs_pipeline.zip` en la raíz del repo).
-2. Abre `notebooks/FuegoMonitor_RF.ipynb` en Colab (Archivo → Subir cuaderno, o desde Drive).
-3. Sección 1: corre la celda que borra restos, sube `s2_gcs_pipeline.zip` al panel de archivos de Colab y corre la celda que lo descomprime en `/content/s2_gcs_pipeline`. Si cambias el ZIP, reinicia el entorno de Colab.
+1. Una sola vez, para que Colab pueda leer el repo (es privado): en GitHub crea un token fine-grained con permiso **Contents: read** sobre este repo. En Colab, panel **Secretos** (llave), crea `GITHUB_TOKEN` con ese token y activa "Acceso desde el cuaderno".
+2. Abre `notebooks/FuegoMonitor_RF.ipynb` en Colab (desde GitHub: Archivo → Abrir cuaderno → GitHub, o súbelo).
+3. Sección 1: la celda clona el repo en `/content/s2_gcs_pipeline` (la siguiente vez hace `pull`). Si el repo cambió y ya habías importado el código, reinicia el entorno.
 4. Sección 3: autoriza Drive y Google Cloud cuando lo pida. Hace falta acceso de lectura a `gs://mapbiomas-fire` y, para guardar modelos y resultados, de escritura.
-5. Necesitas en Drive `FuegoMonitor/samples_gee/` con los `samples_minnbr_*.csv` que exporta `gee/02_samples_fromMosaic.js`.
+5. Necesitas en Drive `FuegoMonitor/samples_gee_deltas/` con los `samples_minnbr_*.csv` que exporta `gee/02_samples_fromMosaic.js` (los datos no están en el repo).
 6. Corre las secciones en orden. La 2 (descarga) y la 8 (GEE) son opcionales y vienen apagadas (`# %run ...`, `DRY_RUN = True`). Para crear imágenes en GEE hace falta autenticar Earth Engine y permiso de escritura en el proyecto `mapbiomas-colombia`.
+
+El ZIP (`uv run python package.py`) ya no es necesario para el notebook; sirve solo para llevar el código a un equipo sin acceso a GitHub.
 
 | Sección | Qué hace |
 |---|---|
-| 1. Preparación | borra restos, sube y descomprime el zip |
+| 1. Preparación | clona (o actualiza) el repo de GitHub en `/content/s2_gcs_pipeline` |
 | 2. Mosaicos, auditoría y descarga | tabla de mosaicos mensuales que hay en GCS (`mosaic_catalogue`); auditoría (`scripts/audit.py`); descarga de escenas del catálogo a GCS (`scripts/run.py`) |
 | 3. Configuración | rutas, proyecto, cliente de GCS, montaje de Drive |
 | 4. Muestras | de dónde salen los CSV de muestras |
@@ -50,8 +52,8 @@ Colab ingest_to_gee / monitor.py        → una imagen de GEE por escena (colecc
 
 Los CSV se nombran `samples_minnbr_<id>_<fecha>_r<región>_<área>_<AAAA>_<MM>.csv`. El modelo RF solo puede
 clasificar escenas diarias con variables que una escena da por sí sola (`SCENE_FEATURES`: 6 bandas, NDVI, NBR, NDMI,
-NBR2, AWEInsh, BAI, MIRBI). Columnas como `NBR_12m_pre` se pueden entrenar, pero `daily_classify` las rechaza hasta
-implementar la lectura de mosaicos mensuales en Python (pendiente).
+NBR2, AWEInsh, BAI, MIRBI), con las del mes (`NBR2_min`, `AWEInsh_min`, `BAI_max`, de las escenas del mes) y con las
+ventanas `*_12m_pre`/`*_3m_pre` (de los mosaicos mensuales de GCS). `NBR_min_anterior` y `NDVI_mediana_anterior` no se pueden usar.
 
 ## 3. `monitor.py` y `monitor.toml`
 
@@ -82,6 +84,7 @@ Detalle en [docs/REFERENCIA_ESCENAS_MOSAICOS.md](docs/REFERENCIA_ESCENAS_MOSAICO
 | `scripts/mosaic.py` | compuesto mensual por tile MGRS desde las escenas archivadas (`minnbr` o `median`), chunks a GCS |
 | `scripts/region_mosaic.py`, `scripts/panel.py` | recorta una región del compuesto / panel con mapa para dibujar muestras y clasificar |
 | `scripts/migrate_mosaics.py` | copia mosaicos de tile del archivo antiguo `MONITOR_01` |
+| `scripts/verificar_truncado.py` | solo lectura: compara las bandas de las muestras `v3` con las de la escena diaria truncada (confirma que `quantize` coincide con el byte de GEE) |
 | `scripts/masks.py`, `scripts/masks_batch.py` | máscaras de nubes (SCL, CloudSEN12, OmniCloudMask) por escena o lista |
 
 ## Rutas (GCS y GEE)
@@ -94,7 +97,7 @@ Base GCS: `gs://mapbiomas-fire/sudamerica/colombia/CATALOG_01/` — proyecto de 
 | Mosaicos mensuales M1/M2 | `LIBRARY_IMAGES/SENTINEL2/MONTHLY/<MÉTODO>/<AAAA_MM>/{CHUNKS,COG}` (M2 junta `CHUNKS` en `COG`); tiles de este pipeline en `_month_tiles/` |
 | Mosaicos en GEE | `projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY/MINNBR/<banda>/image_colombia_fire_sentinel2_minnbr_<banda>_<AAAA_MM>` |
 | Muestras (polígonos) | GEE `projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/MONITOR_01/LIBRARY_SAMPLES`; copia en GCS `MONITOR_01/LIBRARY_SAMPLES` |
-| Muestras con valores (CSV) | Drive `FuegoMonitor/samples_gee/` (en `monitor.toml`: carpeta local `muestras`) |
+| Muestras con valores (CSV) | Drive `FuegoMonitor/samples_gee_deltas/` (en `monitor.toml`: carpeta local `muestras`) |
 | Regiones y malla de tiles | `MONITOR_01/AUXILIARY_DATA/regiones_samples_fuego_colombia_v1.geojson`, `colombia_tiles.geojson`; asset de regiones `projects/mapbiomas-colombia/assets/FIRE/AUXILIARY_DATA/regiones_fuego_colombia_v1` |
 | Modelos RF | `MONITOR_01/MODELS/rf_r<región>_<AAAA-MM>.joblib` (+ `.json` con metadatos) |
 | Resultados diarios | `MONITOR_01/RF_DAILY/r<región>_<AAAA-MM>/` (un GeoTIFF por escena) |
@@ -126,20 +129,24 @@ entrenamiento) · `daily_classify.py` (clasificación de escenas) · `rf_export.
 - Mosaico mensual de referencia (igual que M1): `S2_SR_HARMONIZED`, máscara de nubes con Cloud Score+ ≥ 0,40 (sin SCL), `qualityMosaic('nbr')` con puntaje (1 − NBR) × 1000 en int16, NBR = (nir − swir2)/(nir + swir2), nir = B08.
 - Mosaicos de GEE: bandas en reflectancia % (0–100, byte); `dayOfYear` int16.
 - Las **escenas diarias no tienen la máscara de Cloud Score+** (en GCS solo están las 12 bandas y SCL). Se clasifican enmascarando con SCL (`EXCLUDE`, por defecto clases 0, 1, 3, 8, 9, 10), mientras que las muestras de entrenamiento salen de mosaicos con Cloud Score+. Las dos máscaras no coinciden.
-- Ventanas `*_12m_pre` / `*_3m_pre`: relativas al mes de la muestra (12 y 3 meses previos).
+- Las columnas del CSV `v3` `red/nir/swir1/swir2/green_qualityNBR`, `NDMI_qualityNBR` y `NBR_min` se renombran al cargarlas a `red`, `nir`, `swir1`, `swir2`, `green`, `ndmi` y `nbr` (`rename_columns` en `s2gcs/fire_rf.py`), y los índices se calculan desde las bandas. Así un modelo `v3` se puede usar en la clasificación diaria. `blue` no está en el CSV `v3`. `NBR2_min`, `AWEInsh_min`, `BAI_max` y las ventanas se calculan en la clasificación diaria (ver abajo).
+- Los modelos entrenados con CSV `v3` guardan `quantized = True` y la clasificación diaria trunca entonces las bandas de la escena a enteros (reflectancia %, 0–255), como el byte ×0,01 de M1 (`quantize` en `s2gcs/scene_access.py`). Los modelos de tablas `v2` o antiguas no se truncan.
+- `NBR2_min`, `AWEInsh_min` y `BAI_max` en la clasificación diaria (`s2gcs/month_stats.py`): con reflectancia sin truncar y el redondeo del int16 exportado, igual que el entrenamiento. Modo `minmax="mes"`: mínimo (NBR2, AWEInsh) o máximo (BAI) entre las escenas diarias del mismo tile que hay en GCS; con una sola escena es el valor de esa escena (`hasta_fecha=True` limita a las escenas de ese día o anteriores). Modo `minmax="escena"`: el valor de la propia escena. `classify_scenes` usa `"mes"` por defecto; `classify_downloaded` (la que usa `monitor.py`) usa `"escena"`, porque no tiene las otras escenas del mes.
+- El offset de las escenas diarias se corrige según los datos del archivo, no según el manifiesto (`corrected_calibration` en `s2gcs/scene_access.py`): algunas escenas guardan `offset = -0.1` aunque el archivo ya trae el offset restado (salen 10 puntos más bajas que GEE), y otras sí lo traen. Si el percentil 1 de B04 está por debajo de 700 DN se usa offset 0; si no, -0,1. Se vio en febrero de 2025 (13, 16 y 18 mal; 3, 6, 11, 26 y 28 bien). Las clasificaciones guardadas antes de este cambio con escenas de ese tipo hay que repetirlas.
+- Ventanas `*_12m_pre` / `*_3m_pre`: relativas al mes de la muestra (12 y 3 meses previos). En la clasificación diaria se leen de los mosaicos mensuales COG de GCS (`s2gcs/month_windows.py`): NDVI, NBR y MIRBI de cada mes sobre la malla de la escena, sin dato donde `dayOfYear = 0`, y la mediana de los 12 y de los 3 últimos. Para diciembre 2026: dic 2025 a nov 2026, y sep a nov 2026. Un mes sin mosaico cuenta como sin dato. Los valores se guardan en `rf_work/ventanas_<mediana>` y se reutilizan entre escenas del mismo tile y mes. `monitor.py` también las usa.
 - Etiquetas: 0 = no fuego, 1 = fuego, 255 = enmascarado.
 - `AWEInsh_min` y `BAI_max` se exportan pero no entran al RF por ahora.
 
 ## Pendientes
 
-- Clasificación diaria con variables de ventana (`*_12m_pre`, `*_3m_pre`, `NBR_min`, ...): leer los mosaicos mensuales desde GCS en Python y calcular las medianas igual que en el entrenamiento. Hasta entonces `daily_classify` rechaza esos modelos.
-- Decidir qué bandas del mes usar al clasificar una escena diaria: las de la propia escena (`*_qualityNBR`, `NBR_min`) o las del mosaico mensual. Hoy el entrenamiento usa las del mosaico, lo que puede desplazar la distribución.
+- Verificar con `scripts/verificar_ventanas_colab.py` (se pega en Colab) que las ventanas leídas de los mosaicos mensuales coinciden con las de los CSV, y qué forma de la mediana de 12 meses usa GEE (`VENTANAS_MEDIANA`: promedio, menor o mayor). Sin verificar.
+- Leer los 12 mosaicos mensuales es lo más lento de la clasificación (60 COG por franja): probar con una región pequeña y `LIMITE = 3`.
 - Medir el efecto de enmascarar con SCL en lugar de Cloud Score+ (cuaderno `FuegoMonitor_RF_comparacion.ipynb`).
 - `NBR_min_anterior` y `NDVI_mediana_anterior` (año calendario anterior): por hacer, por aparte.
 - Extender M2 para ensamblar los `CHUNKS` de las 3 bandas nuevas (`NBR2_min`, `AWEInsh_min`, `BAI_max`); `mosaic_catalogue` espera 7 bandas.
 - Revisar o reexportar el mosaico `2026-11` (la mitad de tamaño, posiblemente incompleto) y limpiar sobrantes en GCS (`CHUNKS` en 2025_12 y 2026_10, `_month_tiles` en 2024_01 y 2024_03).
 - Probar `01_export_monthly_mosaics.js` y la versión al vuelo de `02_samples_fromMosaic.js` en el Code Editor (tiempos, `require` de la lista de exclusión, nombres de tareas).
-- Si las escenas diarias tienen un desfase fijo respecto a los valores de GEE, `classify_scenes` acepta `shift=`; falta confirmarlo con el cuaderno de comparación.
+- Escanear otros meses con `verificar_truncado_colab.py` para saber qué escenas tienen el offset del manifiesto mal, y reclasificar lo ya guardado en `RF_DAILY` que dependa de ellas. Los mosaicos de tile de `scripts/mosaic.py` usan la calibración del manifiesto sin corregir.
 
 ## Ejecutar y probar
 

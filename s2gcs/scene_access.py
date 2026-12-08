@@ -23,6 +23,51 @@ def reflectance(dn, calibration, shift: float = 0.0):
     return np.maximum(value * 100 + shift, 0)
 
 
+OFFSET_DN = 700        # el DN del percentil 1 de B04: con el offset de +1000 no baja de ~1000; sin él, la vegetación y el agua quedan muy por debajo
+_offset_state: dict = {}
+
+
+def has_boa_offset(path: str):
+    """True si los valores de un archivo de banda todavía traen el offset de +1000 (los píxeles oscuros de B04 no bajan de
+    ~1000); False si ya se restó (la vegetación y el agua dan DN de unos cientos); None si no se puede saber. Lee una
+    vista reducida del archivo, no la banda completa."""
+    import rasterio
+    from rasterio.enums import Resampling
+    with rasterio.open(path) as src:
+        scale = max(src.width, src.height) / 512
+        shape = (max(1, int(src.height / max(scale, 1))), max(1, int(src.width / max(scale, 1))))
+        data = src.read(1, out_shape=shape, resampling=Resampling.nearest)
+    valid = data[data > 0]
+    if valid.size < 1000:
+        return None
+    return bool(np.percentile(valid, 1) >= OFFSET_DN)
+
+
+def corrected_calibration(base: str, calibration: dict) -> dict:
+    """La calibración del manifiesto con el offset corregido según los datos de la escena: algunas escenas guardan
+    offset = -0,1 aunque el archivo ya trae el offset restado, y entonces salen 10 puntos más bajas que en GEE. Si no se
+    puede saber, se deja la del manifiesto. base es la carpeta de la escena (ruta GDAL o local)."""
+    if base not in _offset_state:
+        try:
+            _offset_state[base] = has_boa_offset(f"{base}/B04.tif")
+        except Exception:
+            _offset_state[base] = None
+    state = _offset_state[base]
+    if state is None:
+        return calibration
+    fixed = {}
+    for band, cal in calibration.items():
+        offset = float(cal.get("offset", 0.0))
+        fixed[band] = dict(cal, offset=(offset if offset != 0 else -0.1) if state else 0.0)
+    return fixed
+
+
+def quantize(value):
+    """Reflectancia x 100 truncada a enteros de 0 a 255, como el byte x0.01 de los mosaicos de M1.
+    El entrenamiento usa las bandas así; si no se trunca, el agua (SWIR2 < 1 %) da un NBR distinto de 1."""
+    return np.clip(np.floor(np.asarray(value) + 1e-3), 0, 255).astype("float32")
+
+
 def access_token(client) -> str:
     from google.auth.transport.requests import Request
     credentials = client._credentials

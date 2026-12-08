@@ -5,17 +5,48 @@ import re
 
 import numpy as np
 
+from .month_stats import MONTH_FEATURES
+from .month_windows import WINDOW_FEATURES
 from .units import DEFAULT_PIXEL_M
 
 BANDS = ("blue", "green", "red", "nir", "swir1", "swir2")
 FEATURES = BANDS + ("ndvi", "nbr")
 SCENE_FEATURES = FEATURES + ("ndmi", "nbr2", "awei", "bai", "mirbi")   # lo que da una escena, a partir de sus seis bandas
-BAND_SETS = {   # conjuntos de la tabla v2 de 02_samples_fromMosaic.js que ofrece el panel
+# Columnas de las tablas v2 y v3 de 02_samples_fromMosaic.js -> la variable de una escena que es lo mismo
+BAND_ALIASES = {"red_qualityNBR": "red", "nir_qualityNBR": "nir", "swir1_qualityNBR": "swir1",
+                "swir2_qualityNBR": "swir2", "green_qualityNBR": "green"}
+INDEX_ALIASES = {"NDMI_qualityNBR": "ndmi", "NBR_min": "nbr"}   # se calculan con las bandas, así que solo se renombran si están
+_BANDS_V3 = ("green", "red", "nir", "swir1", "swir2")             # el CSV v3 no trae blue
+_PRESETS = {   # conjuntos de la tabla v2 de 02_samples_fromMosaic.js que ofrece el panel
     "Las 6": ("red_qualityNBR", "nir_qualityNBR", "swir1_qualityNBR", "swir2_qualityNBR",
               "NDVI_mediana_anterior", "NBR_min_anterior"),
     "Las 13": ("nir_qualityNBR", "NBR_min_anterior", "NDMI_qualityNBR", "green_qualityNBR", "NBR_min", "NBR2_min",
                "AWEInsh_min", "BAI_max", "NDVI_12m_pre", "NBR_12m_pre", "MIRBI_12m_pre", "MIRBI_3m_pre", "NBR_3m_pre"),
 }
+# cada preset lleva los nombres de la tabla y los renombrados; el panel toma los que existan en los archivos elegidos
+BAND_SETS = {name: tuple(dict.fromkeys([*cols, *({**BAND_ALIASES, **INDEX_ALIASES}.get(c, c) for c in cols)]))
+             for name, cols in _PRESETS.items()}
+
+
+def rename_columns(frame):
+    """Si la tabla trae las cinco bandas *_qualityNBR, las renombra a las bandas de una escena (green, red, nir, swir1,
+    swir2) y también NDMI_qualityNBR a ndmi y NBR_min a nbr. Con las bandas incompletas no toca nada, porque solo con
+    ellas se pueden calcular las variables de escena. No pisa una columna que ya existe."""
+    bands = {old: new for old, new in BAND_ALIASES.items() if old in frame.columns and new not in frame.columns}
+    if not all(band in frame.columns or band in bands.values() for band in _BANDS_V3):
+        return frame
+    rename = dict(bands)
+    rename.update({old: new for old, new in INDEX_ALIASES.items() if old in frame.columns and new not in frame.columns})
+    return frame.rename(columns=rename)
+
+
+def _bands_in(columns) -> tuple:
+    """Las bandas de escena que hay en la tabla: las seis, o las cinco sin blue (CSV v3). Vacío si faltan."""
+    if all(band in columns for band in BANDS):
+        return BANDS
+    return _BANDS_V3 if all(band in columns for band in _BANDS_V3) else ()
+
+
 SENTINEL = -9999     # valor que 02_samples_fromMosaic.js escribe donde un mes no tiene píxel despejado
 MISSING = -999.0     # en qué se convierten los valores faltantes de rezago / delta en la matriz del modelo
 
@@ -23,6 +54,8 @@ MISSING = -999.0     # en qué se convierten los valores faltantes de rezago / d
 def _scene_values(blue, green, red, nir, swir1, swir2) -> dict:
     """Cada variable de SCENE_FEATURES como arreglo float32, a partir de las seis bandas (reflectancia x 100). NaN donde un
     índice no se puede calcular. Los índices con constantes (AWEInsh, BAI, MIRBI) usan reflectancia de 0 a 1."""
+    if blue is None:
+        blue = np.full(np.shape(red), np.nan, dtype="float32")
     b, g, r, n, s1, s2 = (np.asarray(v, dtype="float32") for v in (blue, green, red, nir, swir1, swir2))
     with np.errstate(divide="ignore", invalid="ignore"):
         values = dict(blue=b, green=g, red=r, nir=n, swir1=s1, swir2=s2,
@@ -41,12 +74,19 @@ def _raw_features(blue, green, red, nir, swir1, swir2):
     return np.stack([values[name] for name in FEATURES], axis=1)
 
 
-def scene_matrix(names, **bands):
+def scene_matrix(names, extra=None, **bands):
     """Matriz float32 (n, len(names)) de SCENE_FEATURES, en ese orden, con 0 donde un índice no se puede calcular.
-    Las bandas son blue, green, red, nir, swir1 y swir2 en reflectancia x 100. El entrenamiento y la clasificación
-    diaria arman con ella las columnas del modelo."""
+    Las bandas son blue, green, red, nir, swir1 y swir2 en reflectancia x 100. extra trae las variables mensuales
+    (MONTH_FEATURES y WINDOW_FEATURES) ya calculadas, que donde faltan valen MISSING como en el entrenamiento. El entrenamiento y la
+    clasificación diaria arman con ella las columnas del modelo."""
     values = _scene_values(**bands)
-    return np.nan_to_num(np.stack([values[name] for name in names], axis=1), nan=0.0, posinf=0.0, neginf=0.0)
+    columns = []
+    for name in names:
+        if extra and name in extra:
+            columns.append(np.nan_to_num(extra[name], nan=MISSING, posinf=MISSING, neginf=MISSING))
+        else:
+            columns.append(np.nan_to_num(values[name], nan=0.0, posinf=0.0, neginf=0.0))
+    return np.stack(columns, axis=1).astype("float32")
 
 
 def features_from_bands(blue, green, red, nir, swir1, swir2):
@@ -55,8 +95,10 @@ def features_from_bands(blue, green, red, nir, swir1, swir2):
 
 
 def unsupported_features(bundle) -> list[str]:
-    """Las columnas del modelo que una sola escena no puede dar (columnas de la tabla mensual como NBR_12m_pre)."""
-    return [name for name in (bundle.get("features") or FEATURES) if name not in SCENE_FEATURES]
+    """Las columnas del modelo que la clasificación diaria no sabe calcular. NBR2_min, AWEInsh_min y BAI_max sí, con las
+    escenas del mes (month_stats), y las ventanas *_12m_pre y *_3m_pre con los mosaicos mensuales de GCS (month_windows)."""
+    known = SCENE_FEATURES + MONTH_FEATURES + WINDOW_FEATURES
+    return [name for name in (bundle.get("features") or FEATURES) if name not in known]
 
 
 def lags_in(columns) -> list[int]:
@@ -86,7 +128,7 @@ def csv_lags(path) -> list[int]:
 
 
 NOT_FEATURES = {"fire", "lon", "lat", "nbr", "year", "month", "region", "scale_m", "cs_threshold", "sample_id",
-                "version", "sample_updated", "created_at"}   # "nbr" es el puntaje 1000 * (1 - NBR) de la tabla antigua
+                "version", "sample_updated", "created_at", "comment"}   # "nbr" es el puntaje 1000 * (1 - NBR) de la tabla antigua
 _LAG_COLUMN = re.compile(r"_m\d+$")
 
 
@@ -94,7 +136,9 @@ def selectable_features(frame) -> list[str]:
     """Lo que se puede elegir para entrenar de una tabla de muestras (o sus primeras filas): con las seis bandas, todo lo que da
     una escena (SCENE_FEATURES) y luego las otras columnas numéricas (NBR_min, AWEInsh_min, ...). Las columnas de rezago
     se eligen con los meses previos, no aquí."""
-    names = list(SCENE_FEATURES) if all(band in frame.columns for band in BANDS) else []
+    frame = rename_columns(frame)
+    bands = _bands_in(frame.columns)
+    names = [n for n in SCENE_FEATURES if n != "blue" or "blue" in bands] if bands else []
     for column in frame.select_dtypes("number").columns:
         if column not in names and column not in NOT_FEATURES and not _LAG_COLUMN.search(column):
             names.append(column)
@@ -108,10 +152,11 @@ def csv_features(path) -> list[str]:
 
 
 def _needed_columns(features) -> list[str]:
-    """Columnas de la tabla de muestras que necesitan las variables: las seis bandas para las que da una escena."""
+    """Columnas de la tabla de muestras que necesitan las variables: las bandas para las que da una escena (blue solo si se pide)."""
+    scene_bands = BANDS if "blue" in features else _BANDS_V3
     needed = []
     for name in features:
-        for column in (BANDS if name in SCENE_FEATURES else (name,)):
+        for column in (scene_bands if name in SCENE_FEATURES else (name,)):
             if column not in needed:
                 needed.append(column)
     return needed
@@ -126,7 +171,7 @@ def load_training(paths, lags=(), features=None):
     needed = _needed_columns(features) if features else list(BANDS)
     frames, lacking, no_columns = [], [], []
     for path in paths:
-        frame = pd.read_csv(path)
+        frame = rename_columns(pd.read_csv(path))
         short = str(path).rsplit("/", 1)[-1]
         if any(lag not in lags_in(list(frame.columns)) for lag in lags):
             lacking.append(short)
@@ -143,7 +188,8 @@ def load_training(paths, lags=(), features=None):
     number = table.select_dtypes("number").columns
     table[number] = table[number].replace(SENTINEL, np.nan)
     needs_bands = not features or any(name in SCENE_FEATURES for name in features) or bool(lags)
-    table = table.dropna(subset=[*(BANDS if needs_bands else ()), "fire", "lon", "lat"])
+    scene_bands = BANDS if (not features or "blue" in features or lags) else _BANDS_V3
+    table = table.dropna(subset=[*(scene_bands if needs_bands else ()), "fire", "lon", "lat"])
     table["fire"] = table["fire"].astype(int)
     return table.reset_index(drop=True)
 
@@ -153,7 +199,7 @@ def table_features(table, lags=(), lag_bands: bool = False, features=None):
     columna se usa tal cual. Un mes de rezago sin píxel despejado, o un valor faltante, da MISSING."""
     names = tuple(features) if features else FEATURES
     needs_bands = bool(lags) or any(name in SCENE_FEATURES for name in names)
-    values = _scene_values(*(table[band].values for band in BANDS)) if needs_bands else {}
+    values = _scene_values(*(table[band].values if band in table else None for band in BANDS)) if needs_bands else {}
     columns = []
     for name in names:
         if name in SCENE_FEATURES:
@@ -256,7 +302,9 @@ def train_rf(table, *, features=None, lags=(), lag_bands: bool = False, n_estima
     scales = sorted({int(v) for v in table["scale_m"].dropna()}) if "scale_m" in table else []
     if len(scales) > 1:
         raise ValueError(f"Las muestras tienen tamaños de píxel distintos ({scales} m). Entrena con un solo tamaño.")
+    band_sets = sorted({str(v) for v in table["band_set"].dropna()}) if "band_set" in table else []
     bundle = dict(pixel_m=scales[0] if scales else DEFAULT_PIXEL_M,   # los CSV sin scale_m se exportaron a 20 m
+                  band_sets=band_sets, quantized=band_sets == ["v3"],   # v3: bandas truncadas a enteros (byte x0.01 de M1)
                   model=model, features=feature_names(lags, lag_bands, features), lags=list(lags), lag_bands=lag_bands,
                   trained_at=datetime.now().isoformat(timespec="seconds"),
                   samples=describe_samples(table) if "source_file" in table else [],
