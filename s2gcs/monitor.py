@@ -172,7 +172,8 @@ def _windows_for(config: MonitorConfig, client, bundle, month: str):
     key = (root, month)
     if key not in _windows:
         _windows[key] = MonthWindows(gcs_locator(client, root), month, cache_dir=work_dir(config) / "ventanas_estandar",
-                                     env=SceneArchive(client, config.rutas.escenas).read_env)
+                                     env=SceneArchive(client, config.rutas.escenas).read_env,
+                                     features=bundle.get("features"))
     return _windows[key]
 
 

@@ -22,7 +22,8 @@ var METHOD = 'minnbr';
 
 // Bandas del CSV de muestras:
 //  'v3'     bandas del mosaico mensual (igual que M1): *_qualityNBR, NDMI, NBR_min
-//           y las ventanas de 12 y 3 meses antes como mediana de los mosaicos mensuales previos
+//           y las ventanas de 12 y 3 meses antes como mediana de los mosaicos mensuales previos,
+//           más NBR_min_anterior y NDVI_mediana_anterior (el mínimo y la mediana de los 12 mosaicos del año calendario anterior)
 //  'v2'     16 bandas calculadas desde las escenas S2 (*_qualityNBR, mín/máx del mes, año anterior, 12m y 3m antes)
 //  'legacy' blue..swir2, nbr, dayOfYear + LAGS y deltas de abajo
 var BAND_SET = 'v3';
@@ -522,7 +523,16 @@ function mosaicStack(job, geom) {
   var pre3 = ee.ImageCollection.fromImages(past.slice(-3)).select(['MIRBI', 'NBR']).median()
     .rename(['MIRBI_3m_pre', 'NBR_3m_pre']);
 
-  var stack = ee.Image.cat([quality, inMonth, pre12, pre3]);
+  // Año calendario anterior (enero a diciembre de year - 1) con los mismos mosaicos mensuales
+  var lastYear = [];
+  for (var m = 1; m <= 12; m++) lastYear.push(monthIndices(monthSix(geom, job.year - 1, m, 0)));
+  var lastYearCol = ee.ImageCollection.fromImages(lastYear);
+  var anterior = ee.Image.cat([
+    lastYearCol.select('NBR').min().rename('NBR_min_anterior'),
+    lastYearCol.select('NDVI').median().rename('NDVI_mediana_anterior')
+  ]);
+
+  var stack = ee.Image.cat([quality, inMonth, pre12, pre3, anterior]);
   if (MINMAX_SOURCE === 'exported') {
     var key = keyOf(job.year, job.month, 0);
     Object.keys(EXPORTED_MINMAX).forEach(function (name) {

@@ -13,7 +13,8 @@ try:
 except ImportError:
     HAVE = False
 
-from s2gcs.month_windows import BANDS, MEDIANS, WINDOW_FEATURES, MonthWindows, _median, months_status, previous_months
+from s2gcs.month_windows import (BANDS, MEDIANS, WINDOW_FEATURES, MonthWindows, _median, months_status,
+                                 previous_months, previous_year_months)
 
 # la malla de los mosaicos mensuales: EPSG:4326, 0,001 grados, de lon -75 / lat 2 hacia el sur y el este
 GRID = from_origin(-75, 2, 0.001, 0.001) if HAVE else None
@@ -65,6 +66,31 @@ class MonthWindowsTests(unittest.TestCase):
         self.assertEqual(previous_months("2025-02")[:2], ["2024-02", "2024-03"])
         self.assertEqual(len(previous_months("2025-02")), 12)
 
+    def test_the_previous_calendar_year_is_january_to_december_whatever_the_month(self):
+        for month in ("2026-01", "2026-07", "2026-12"):
+            self.assertEqual(previous_year_months(month), [f"2025-{n:02d}" for n in range(1, 13)])
+
+    def test_min_nbr_and_median_ndvi_of_the_previous_year(self):
+        spec = {f"2024-{n:02d}": (5, 20 + 3 * n, 15, 10 + n, 100) for n in range(1, 13)}      # año calendario anterior a 2025
+        spec.update({m: (5, 20, 15, 10, 100) for m in previous_months("2025-06")})
+        self.make(spec)
+        values = self.strip(MonthWindows(self.locate, "2025-06"))
+        year = [spec[f"2024-{n:02d}"] for n in range(1, 13)]           # los meses de 2024 que también son de los 12 anteriores valen lo último
+        nbr = [index_values(*spec_[:4])[1] for spec_ in year]
+        ndvi = [index_values(*spec_[:4])[0] for spec_ in year]
+        self.assertAlmostEqual(float(values["NBR_min_anterior"][0, 0]), min(nbr), places=5)
+        self.assertAlmostEqual(float(values["NDVI_mediana_anterior"][0, 0]), float(np.median(ndvi)), places=5)
+        only = MonthWindows(self.locate, "2025-06", features=("NBR_12m_pre",))
+        self.assertEqual(set(self.strip(only)), {"NBR_12m_pre"})                              # no lee lo que no se pide
+
+    def test_a_cache_without_the_year_variables_is_recomputed(self):
+        spec = {m: (5, 20, 15, 10, 100) for m in previous_months("2025-06") + previous_year_months("2025-06")}
+        self.make(spec)
+        cache = self.dir / "cache"
+        self.strip(MonthWindows(self.locate, "2025-06", cache_dir=cache, features=("NBR_12m_pre",)))
+        full = MonthWindows(self.locate, "2025-06", cache_dir=cache)
+        self.assertIn("NBR_min_anterior", self.strip(full))
+
     def test_median_of_12_and_of_the_last_3_months(self):
         months = previous_months("2025-06")
         # NIR crece mes a mes: la mediana de 12 es la de los dos del medio y la de 3 es la del mes del medio de los tres últimos
@@ -95,7 +121,7 @@ class MonthWindowsTests(unittest.TestCase):
     def test_a_missing_month_is_reported_and_counts_as_no_data(self):
         months = previous_months("2025-06")
         self.make({m: (5, 20, 15, 10, 100) for m in months[:-1]})          # falta el mes más reciente
-        windows = MonthWindows(self.locate, "2025-06")
+        windows = MonthWindows(self.locate, "2025-06", features=("NDVI_12m_pre", "NBR_3m_pre"))
         values = self.strip(windows)
         self.assertEqual(windows.missing, {months[-1]})
         self.assertFalse(np.isnan(values["NDVI_12m_pre"]).any())            # con los otros 11 hay mediana
@@ -115,6 +141,16 @@ class MonthWindowsTests(unittest.TestCase):
         self.assertAlmostEqual(float(values["NDVI_12m_pre"][1, 1]), index_values(5, 20, 15, 10)[0], places=5)
         outside = windows.strip("o", Affine(0.001, 0, -80.0, 0, -0.001, 2.0), 2, 2, "EPSG:4326")
         self.assertTrue(np.isnan(outside["NDVI_12m_pre"]).all())
+
+    def test_each_file_is_opened_once_per_strip_whatever_the_number_of_chunks(self):
+        months = previous_months("2025-06")
+        self.make({m: (5, 20, 15, 10, 100) for m in months})
+        windows = MonthWindows(self.locate, "2025-06", chunk_rows=1, features=("NBR_12m_pre", "NBR_3m_pre"))
+        values = self.strip(windows, rows=4)
+        self.assertEqual(windows.opens, 12 * len(BANDS))          # 4 bloques de filas, pero un solo open por archivo
+        self.assertGreater(windows.reads, windows.opens)
+        self.assertFalse(np.isnan(values["NBR_12m_pre"]).any())
+        self.assertGreater(windows.seconds, 0)
 
     def test_the_cache_avoids_reading_the_files_again(self):
         months = previous_months("2025-06")

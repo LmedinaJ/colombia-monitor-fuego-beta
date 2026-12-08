@@ -226,7 +226,8 @@ def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_
             month = scene["day"][:7]
             if month not in windows_by_month:
                 windows_by_month[month] = MonthWindows(locate, month, cache_dir=work_dir / f"ventanas_{window_median}",
-                                                  env=archive.read_env, median=window_median)
+                                                  env=archive.read_env, median=window_median,
+                                                  features=bundle.get("features") or FEATURES)
             windows = windows_by_month[month]
         others = []
         if uses_month and minmax != "escena":

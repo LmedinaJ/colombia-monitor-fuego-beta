@@ -114,7 +114,8 @@ class FireRfTests(unittest.TestCase):
             self.assertEqual(bundle["band_sets"], ["v3"])
             self.assertEqual(unsupported_features(bundle), [])
             _refuse_lags(bundle)
-            self.assertEqual(unsupported_features({"features": ["nir", "NBR2_min", "NBR_12m_pre", "NBR_min_anterior"]}), ["NBR_min_anterior"])
+            self.assertEqual(unsupported_features({"features": ["nir", "NBR2_min", "NBR_12m_pre", "NBR_min_anterior", "NDVI_mediana_anterior",
+                                                                "temperatura"]}), ["temperatura"])
         self.assertIn("nir", BAND_SETS["Las 13"])
         self.assertIn("NBR2_min", BAND_SETS["Las 13"])
 
@@ -245,8 +246,9 @@ class FireRfTests(unittest.TestCase):
 
     def test_the_classifier_refuses_columns_a_scene_does_not_give(self):
         from s2gcs.daily_classify import _refuse_lags
-        with self.assertRaisesRegex(NotImplementedError, "NBR_min_anterior"):
-            _refuse_lags({"features": ["nir", "NBR_min_anterior"]})
+        with self.assertRaisesRegex(NotImplementedError, "temperatura"):
+            _refuse_lags({"features": ["nir", "temperatura"]})
+        _refuse_lags({"features": ["nir", "NBR_min_anterior", "NDVI_mediana_anterior"]})
         _refuse_lags({})                                                           # un modelo antiguo sin el campo
 
     def test_train_reports_a_spatial_cv(self):

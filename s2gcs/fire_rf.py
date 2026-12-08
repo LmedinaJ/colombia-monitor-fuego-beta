@@ -30,7 +30,7 @@ BAND_SETS = {name: tuple(dict.fromkeys([*cols, *({**BAND_ALIASES, **INDEX_ALIASE
 
 def preset_missing(name: str, names) -> list[str]:
     """Las columnas de un conjunto (Las 13, Las 6) que no están entre names, ni con su nombre de la tabla ni renombradas.
-    Con el CSV v3, por ejemplo, NBR_min_anterior y NDVI_mediana_anterior no se exportan."""
+    Con el CSV v3, por ejemplo, NBR_min_anterior y NDVI_mediana_anterior no se exportan (sí el v4)."""
     aliases = {**BAND_ALIASES, **INDEX_ALIASES}
     return [column for column in _PRESETS.get(name, ()) if column not in names and aliases.get(column, column) not in names]
 
@@ -41,8 +41,8 @@ FEATURE_HELP = {
     "nir_qualityNBR": "Infrarrojo cercano (NIR), el día del fuego: la vegetación sana lo refleja; lo quemado, no",
     "swir1_qualityNBR": "Infrarrojo de onda corta 1 (SWIR1), el día del fuego",
     "swir2_qualityNBR": "Infrarrojo de onda corta 2 (SWIR2), el día del fuego: sube en lo quemado",
-    "NDVI_mediana_anterior": "Verdor típico del año calendario anterior (mediana del NDVI)",
-    "NBR_min_anterior": "NBR más bajo del año calendario anterior: si el sitio ya se había quemado",
+    "NDVI_mediana_anterior": "Verdor típico del año calendario anterior (mediana del NDVI de sus 12 mosaicos mensuales)",
+    "NBR_min_anterior": "NBR más bajo del año calendario anterior (de sus 12 mosaicos mensuales): si el sitio ya se había quemado",
     "NDMI_qualityNBR": "Humedad de la vegetación, el día del fuego: (NIR − SWIR1) ÷ (NIR + SWIR1)",
     "green_qualityNBR": "Verde, el día del fuego",
     "NBR_min": "NBR más bajo del mes: (NIR − SWIR2) ÷ (NIR + SWIR2)",
@@ -147,7 +147,7 @@ def features_from_bands(blue, green, red, nir, swir1, swir2):
 
 def unsupported_features(bundle) -> list[str]:
     """Las columnas del modelo que la clasificación diaria no sabe calcular. NBR2_min, AWEInsh_min y BAI_max sí, con las
-    escenas del mes (month_stats), y las ventanas *_12m_pre y *_3m_pre con los mosaicos mensuales de GCS (month_windows)."""
+    escenas del mes (month_stats), y las ventanas (*_12m_pre, *_3m_pre, NBR_min_anterior y NDVI_mediana_anterior) con los mosaicos mensuales de GCS (month_windows)."""
     known = SCENE_FEATURES + MONTH_FEATURES + WINDOW_FEATURES
     return [name for name in (bundle.get("features") or FEATURES) if name not in known]
 

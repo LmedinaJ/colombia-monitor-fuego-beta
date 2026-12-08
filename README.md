@@ -40,6 +40,7 @@ El ZIP (`uv run python package.py`) ya no es necesario para el notebook; sirve s
 | 6. Región y mes | `TargetPicker`: elige región, año y mes; revisa escenas en GCS; opcionalmente descarga las que faltan; mosaico rápido de vista previa |
 | 7. Clasificar | `classify_scenes`: un GeoTIFF por escena (bandas `fire` 0/1/255 y `probability` 0–100) en GCS; mapa del fuego (`fire_map`) |
 | 8. Imágenes de GEE | `ingest_to_gee`: una imagen por GeoTIFF en una sola colección (`DRY_RUN = True` por defecto) |
+| 9. Ver y borrar | `s2gcs/cleanup.py`: lista los modelos, las clasificaciones por carpeta y las imágenes de GEE; borra los que se elijan (modo de prueba por defecto, se confirma con `BORRAR`) |
 
 `notebooks/FuegoMonitor_RF_comparacion.ipynb` compara los valores de las muestras (GEE) con los de las escenas diarias.
 
@@ -48,12 +49,12 @@ El ZIP (`uv run python package.py`) ya no es necesario para el notebook; sirve s
 | Script | Qué hace |
 |---|---|
 | `01_export_monthly_mosaics.js` | Exporta mosaicos mensuales con la misma lógica de M1 (`S2_SR_HARMONIZED` + Cloud Score+ ≥ 0,40, `qualityMosaic('nbr')`, lista de escenas excluidas). Panel con años, meses, bandas y destino (asset de GEE y/o GCS `CHUNKS`). Bandas: `blue green red nir swir1 swir2 dayOfYear` (byte ×0,01) más `NBR2_min`, `AWEInsh_min`, `BAI_max` (int16 con escala; mínimo/máximo entre todas las escenas del mes, que el mosaico no guarda). Tareas `MONITOR_ASSET_*` / `MONITOR_GCS_*`. |
-| `02_samples_fromMosaic.js` | Visor y exportador de muestras. Elige una tabla de muestras (`LIBRARY_SAMPLES`, p. ej. `r03_..._2025_04`), arma el mosaico del mes y exporta un CSV a Drive (`FuegoMonitor`) con los valores de las bandas por píxel. `BAND_SET`: `v3` (actual: bandas del mosaico mensual + ventanas `*_12m_pre` y `*_3m_pre` como mediana de los 12/3 mosaicos mensuales previos + `NBR2_min`, `AWEInsh_min`, `BAI_max`), `v2`, `legacy`. `MOSAIC_SOURCE`: `scenes` (calcula los mosaicos al vuelo como M1) o `assets`. `SCALE` (10 o 20 m) queda en la columna `scale_m`. |
+| `02_samples_fromMosaic.js` | Visor y exportador de muestras. Elige una tabla de muestras (`LIBRARY_SAMPLES`, p. ej. `r03_..._2025_04`), arma el mosaico del mes y exporta un CSV a Drive (`FuegoMonitor`) con los valores de las bandas por píxel. `BAND_SET`: `v3` (actual: bandas del mosaico mensual + ventanas `*_12m_pre` y `*_3m_pre` como mediana de los 12/3 mosaicos mensuales previos + `NBR_min_anterior` y `NDVI_mediana_anterior` (mínimo del NBR y mediana del NDVI de los 12 mosaicos del año calendario anterior) + `NBR2_min`, `AWEInsh_min`, `BAI_max`), `v2`, `legacy`. `MOSAIC_SOURCE`: `scenes` (calcula los mosaicos al vuelo como M1) o `assets`. `SCALE` (10 o 20 m) queda en la columna `scale_m`. |
 
 Los CSV se nombran `samples_minnbr_<id>_<fecha>_r<región>_<área>_<AAAA>_<MM>.csv`. El modelo RF solo puede
 clasificar escenas diarias con variables que una escena da por sí sola (`SCENE_FEATURES`: 6 bandas, NDVI, NBR, NDMI,
 NBR2, AWEInsh, BAI, MIRBI), con las del mes (`NBR2_min`, `AWEInsh_min`, `BAI_max`, de las escenas del mes) y con las
-ventanas `*_12m_pre`/`*_3m_pre` (de los mosaicos mensuales de GCS). `NBR_min_anterior` y `NDVI_mediana_anterior` no se pueden usar.
+ventanas `*_12m_pre`/`*_3m_pre` y `NBR_min_anterior`/`NDVI_mediana_anterior` (de los mosaicos mensuales de GCS). Los CSV anteriores al v4 no traen las dos del año anterior: hay que re-exportarlos para entrenar con ellas.
 
 ## 3. `monitor.py` y `monitor.toml`
 
@@ -133,8 +134,9 @@ entrenamiento) · `daily_classify.py` (clasificación de escenas) · `rf_export.
 - Los modelos entrenados con CSV `v3` guardan `quantized = True` y la clasificación diaria trunca entonces las bandas de la escena a enteros (reflectancia %, 0–255), como el byte ×0,01 de M1 (`quantize` en `s2gcs/scene_access.py`). Los modelos de tablas `v2` o antiguas no se truncan.
 - `NBR2_min`, `AWEInsh_min` y `BAI_max` en la clasificación diaria (`s2gcs/month_stats.py`): con reflectancia sin truncar y el redondeo del int16 exportado, igual que el entrenamiento. El parámetro `minmax` elige con qué escenas: `"escena"` (solo la propia), `"acumulado"` (la escena y las anteriores del mismo mes y tile) o `"mes"` (todas las del mismo mes y tile que haya en GCS). Con una sola escena los tres dan lo mismo. `classify_scenes` usa `"mes"` por defecto y el notebook `"acumulado"`; `classify_downloaded` (la que usa `monitor.py`) usa `"escena"`, porque no tiene las otras escenas del mes.
 - El offset de las escenas diarias se corrige según los datos del archivo, no según el manifiesto (`corrected_calibration` en `s2gcs/scene_access.py`): algunas escenas guardan `offset = -0.1` aunque el archivo ya trae el offset restado (salen 10 puntos más bajas que GEE), y otras sí lo traen. Si el percentil 1 de B04 está por debajo de 700 DN se usa offset 0; si no, -0,1. Se vio en febrero de 2025 (13, 16 y 18 mal; 3, 6, 11, 26 y 28 bien). Las clasificaciones guardadas antes de este cambio con escenas de ese tipo hay que repetirlas.
+- `NBR_min_anterior` y `NDVI_mediana_anterior`: no son móviles; son el mínimo del NBR y la mediana del NDVI de los 12 mosaicos mensuales de enero a diciembre del año anterior al del mes (para julio de 2026, 2025). Solo se leen si el modelo las usa.
 - Ventanas `*_12m_pre` / `*_3m_pre`: relativas al mes de la muestra (12 y 3 meses previos). En la clasificación diaria se leen de los mosaicos mensuales COG de GCS (`s2gcs/month_windows.py`): NDVI, NBR y MIRBI de cada mes sobre la malla de la escena, sin dato donde `dayOfYear = 0`, y la mediana de los 12 y de los 3 últimos. Para diciembre 2026: dic 2025 a nov 2026, y sep a nov 2026. Un mes sin mosaico cuenta como sin dato. Los valores se guardan en `rf_work/ventanas_<forma>` y se reutilizan entre escenas del mismo tile y mes. `monitor.py` también las usa.
-- El panel de entrenamiento lista las variables con los nombres de la lista del proyecto (`red_qualityNBR`, `NBR_min`, `NDMI_qualityNBR`, ...), en su orden y con su descripción como ayuda al pasar el cursor, en varias columnas. Una variable que la clasificación diaria no puede calcular (`NBR_min_anterior`, `NDVI_mediana_anterior`) se puede elegir igual, con un aviso; las de 3 y 12 meses y las de mínimo y máximo del mes sí se pueden usar.
+- El panel de entrenamiento lista las variables con los nombres de la lista del proyecto (`red_qualityNBR`, `NBR_min`, `NDMI_qualityNBR`, ...), en su orden y con su descripción como ayuda al pasar el cursor, en varias columnas. Una variable que la clasificación diaria no puede calcular se puede elegir igual, con un aviso; las de 3 y 12 meses, las del año anterior y las de mínimo y máximo del mes sí se pueden usar.
 - Etiquetas: 0 = no fuego, 1 = fuego, 255 = enmascarado.
 - `AWEInsh_min` y `BAI_max` se exportan pero no entran al RF por ahora.
 
@@ -143,7 +145,7 @@ entrenamiento) · `daily_classify.py` (clasificación de escenas) · `rf_export.
 - Verificar con `scripts/verificar_ventanas_colab.py` (se pega en Colab) que las ventanas leídas de los mosaicos mensuales coinciden con las de los CSV, y qué forma de la mediana de 12 meses usa GEE (`VENTANAS_MEDIANA`: `estandar`, `inferior` o `superior`; las tres son medianas y solo difieren con 12 meses, que tienen dos valores en el medio). Sin verificar.
 - Leer los 12 mosaicos mensuales es lo más lento de la clasificación (60 COG por franja): probar con una región pequeña y `LIMITE = 3`.
 - Medir el efecto de enmascarar con SCL en lugar de Cloud Score+ (cuaderno `FuegoMonitor_RF_comparacion.ipynb`).
-- `NBR_min_anterior` y `NDVI_mediana_anterior` (año calendario anterior): por hacer, por aparte.
+- `NBR_min_anterior` y `NDVI_mediana_anterior`: implementadas desde los mosaicos mensuales del año calendario anterior (enero a diciembre de año−1, para cualquier mes del año). Falta re-exportar las muestras con `02_samples_fromMosaic.js` (v4) y verificarlas con `scripts/verificar_ventanas_colab.py`. Con ellas el diario lee 12 mosaicos más por franja.
 - Extender M2 para ensamblar los `CHUNKS` de las 3 bandas nuevas (`NBR2_min`, `AWEInsh_min`, `BAI_max`); `mosaic_catalogue` espera 7 bandas.
 - Revisar o reexportar el mosaico `2026-11` (la mitad de tamaño, posiblemente incompleto) y limpiar sobrantes en GCS (`CHUNKS` en 2025_12 y 2026_10, `_month_tiles` en 2024_01 y 2024_03).
 - Probar `01_export_monthly_mosaics.js` y la versión al vuelo de `02_samples_fromMosaic.js` en el Code Editor (tiempos, `require` de la lista de exclusión, nombres de tareas).

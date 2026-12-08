@@ -163,7 +163,7 @@ class PanelTests(unittest.TestCase):
             self.assertIn("Rojo", panel.band_checks["red"].tooltip)           # la clave sigue siendo la variable de la escena
             panel.band_buttons[0].click()                                      # Las 13
             self.assertEqual(len(panel._selected_bands()), 12)
-            self.assertIn("NBR_min_anterior", panel.band_note.value)
+            self.assertIn("faltan", panel.band_note.value)                    # el CSV de la prueba no trae NBR_min_anterior
             panel.band_buttons[1].click()                                      # Las 6
             self.assertEqual(sorted(panel._selected_bands()), ["nir", "red", "swir1", "swir2"])
             self.assertIn("NDVI_mediana_anterior", panel.band_note.value)
@@ -180,7 +180,7 @@ class PanelTests(unittest.TestCase):
                 red_qualityNBR=5 + rng.normal(0, 1, n), nir_qualityNBR=np.where(fire, 9, 30) + rng.normal(0, 1, n),
                 swir1_qualityNBR=20 + rng.normal(0, 1, n), swir2_qualityNBR=np.where(fire, 24, 9) + rng.normal(0, 1, n),
                 green_qualityNBR=6 + rng.normal(0, 1, n), NBR_12m_pre=rng.normal(0.4, 0.1, n), NBR_3m_pre=rng.normal(0.4, 0.1, n),
-                NBR_min_anterior=rng.normal(0.3, 0.1, n), fire=fire, lon=-74 + rng.random(n), lat=1 + rng.random(n),
+                temperatura=rng.normal(0.3, 0.1, n), fire=fire, lon=-74 + rng.random(n), lat=1 + rng.random(n),
                 band_set="v3", scale_m=10))
             frame.to_csv(samples / "samples_minnbr_0001_20261116_r01_a_2025_02.csv", index=False)
             panel = TrainingPanel(samples, "gs://bucket/models/", support.FakeClient())
@@ -188,12 +188,12 @@ class PanelTests(unittest.TestCase):
             for name, box in panel.band_checks.items():
                 box.value = name in ("nir", "NBR_12m_pre", "NBR_3m_pre")
             self.assertNotIn("no se pueden calcular", panel.band_note.value)          # las ventanas sí se pueden usar
-            panel.band_checks["NBR_min_anterior"].value = True
+            panel.band_checks["temperatura"].value = True
             self.assertIn("no se pueden calcular", panel.band_note.value)             # se puede elegir, con aviso
-            self.assertIn("NBR_min_anterior", panel.band_note.value)
+            self.assertIn("temperatura", panel.band_note.value)
             panel.trees.value, panel.folds.value, panel.block.value, panel.save.value = 10, 2, 0.5, False
             panel.button.click()
-            self.assertEqual(set(panel.bundle["features"]), {"nir", "NBR_min_anterior", "NBR_12m_pre", "NBR_3m_pre"})
+            self.assertEqual(set(panel.bundle["features"]), {"nir", "temperatura", "NBR_12m_pre", "NBR_3m_pre"})
 
     def test_picking_all_keeps_the_dropdowns_selected(self):
         from s2gcs.train_ui import ALL, TrainingPanel
