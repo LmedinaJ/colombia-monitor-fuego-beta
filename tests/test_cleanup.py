@@ -141,3 +141,40 @@ class CleanupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE, "requiere pandas")
+class CleanupPanelTests(unittest.TestCase):
+    setUp = CleanupTests.setUp
+
+    def test_the_selection_is_a_dry_run_until_asked_to_delete(self):
+        from s2gcs.cleanup_ui import run_selection
+        ee = FakeImages([image("c/r01_18NWF_2025-02-03", 1, "2025-02")])
+        images = cleanup.gee_images(ee, "c")
+        parts = run_selection(self.client, MODELS, RESULTS, models=["rf_r01_2025-02"], folders=["r01_2025-02"], gee=images, ee=ee)
+        self.assertEqual([title.split(" (")[0] for title, _ in parts], ["Modelos", "Resultados en GCS", "Imágenes de GEE"])
+        self.assertTrue(all(set(table["estado"]) == {"dry_run"} for _, table in parts))
+        self.assertEqual(ee.deleted, [])
+        run_selection(self.client, MODELS, RESULTS, folders=["r01_2025-02"], tag="r01_scl01810_10m", delete=True)
+        self.assertEqual(len(cleanup.result_folders(self.client, RESULTS)), 2)
+        self.assertEqual(run_selection(self.client, MODELS, RESULTS), [])
+
+    def test_the_panel_only_deletes_with_the_switch_off_and_the_word(self):
+        try:
+            import ipywidgets  # noqa: F401
+        except ImportError:
+            self.skipTest("requiere ipywidgets")
+        from s2gcs.cleanup_ui import CleanupPanel
+        panel = CleanupPanel(cleanup.available_models(self.client, MODELS), cleanup.result_folders(self.client, RESULTS), None,
+                             self.client, MODELS, RESULTS)
+        self.assertEqual([v for _, v in panel.folders.options], ["r01_2025-02", "r03_2025-04"])
+        self.assertTrue(panel.in_gee.disabled)
+        panel.models.value = ("rf_r01_2025-02",)
+        panel.click()                                                                  # solo mostrar: no borra
+        self.assertEqual(len(cleanup.available_models(self.client, MODELS)), 2)
+        panel.only_show.value = False
+        panel.click()                                                                  # sin la palabra: tampoco
+        self.assertEqual(len(cleanup.available_models(self.client, MODELS)), 2)
+        panel.confirm.value = "BORRAR"
+        panel.click()
+        self.assertEqual(list(cleanup.available_models(self.client, MODELS)["modelo"]), ["rf_r03_2025-04"])
