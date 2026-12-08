@@ -62,11 +62,15 @@ class TrainingPanel:
         self._header_lags: dict = {}
         # bandas con las que se entrena: una casilla por columna que tienen en común los archivos elegidos
         self.band_checks: dict = {}
-        self.band_box = w.VBox([], layout=w.Layout(max_height="220px", overflow="auto", width="720px",
-                                                   border="1px solid #8884", padding="4px"))
+        # varias columnas (tantas como quepan) para ver la lista completa sin desplazarse
+        self.band_box = w.GridBox([], layout=w.Layout(
+            grid_template_columns="repeat(auto-fill, minmax(165px, 1fr))", grid_gap="2px 8px", max_height="260px",
+            overflow="auto", width="720px", border="1px solid #8884", padding="4px"))
         self.band_note = w.HTML()
         self.band_buttons = [w.Button(description=text) for text in ("Las 13", "Las 6", "Todas", "Ninguna")]
         self._header_bands: dict = {}
+        self._header_columns: dict = {}
+        self._labels: dict = {}
         self.seed = w.IntText(value=0, description="Semilla", style=style, layout=wide)
         self._auto_name = name or "rf_fire_minnbr"
         self.name = w.Text(value=self._auto_name, description="Nombre del modelo", style=style, layout=wide)
@@ -265,17 +269,29 @@ class TrainingPanel:
     def _update_bands(self):
         """Las bandas que tienen todos los archivos elegidos. Se conservan las que ya estaban marcadas; si no hay
         ninguna, se marcan las ocho de siempre, o las 13 de la tabla v2."""
-        from .fire_rf import BAND_SETS, FEATURES, csv_features
-        common = None
+        from .fire_rf import BAND_SETS, FEATURES, FEATURE_HELP, csv_features, panel_name, panel_order
+        common, raw = None, set()
         for path in sorted(self.chosen):
             if path not in self._header_bands:
                 try:
                     self._header_bands[path] = csv_features(path)
                 except Exception:
                     self._header_bands[path] = []
+            if path not in self._header_columns:
+                try:
+                    import pandas as pd
+                    self._header_columns[path] = list(pd.read_csv(path, nrows=0).columns)
+                except Exception:
+                    self._header_columns[path] = []
+            raw |= set(self._header_columns[path])
             names = self._header_bands[path]
             common = names if common is None else [n for n in common if n in names]
+        # en el orden de la lista del proyecto y con sus nombres (red_qualityNBR, NBR_min, ...)
+        self._labels = {n: panel_name(n, raw) for n in (common or [])}
         names = list(common or [])
+        if any(label != name for name, label in self._labels.items()):          # tablas v2 y v3; la antigua sigue como estaba
+            first = list(names)
+            names.sort(key=lambda n: (panel_order(self._labels[n]), first.index(n)))
         if names == list(self.band_checks):
             return
         before = {n for n, box in self.band_checks.items() if box.value}
@@ -284,8 +300,9 @@ class TrainingPanel:
             before = set(wanted if len(wanted) == len(FEATURES) else
                          [n for n in BAND_SETS["Las 13"] if n in names] or names)
         w = self.w
-        self.band_checks = {n: w.Checkbox(value=n in before, description=n, indent=False,
-                                          layout=w.Layout(width="auto")) for n in names}
+        self.band_checks = {n: w.Checkbox(value=n in before, description=self._labels[n], indent=False,
+                                          tooltip=FEATURE_HELP.get(self._labels[n], ""), layout=w.Layout(width="100%"))
+                            for n in names}
         for box in self.band_checks.values():
             box.observe(lambda _: self._band_note(), names="value")
         self.band_box.children = list(self.band_checks.values())
@@ -303,16 +320,21 @@ class TrainingPanel:
         note = f"{len(bands)} de {len(self.band_checks)} bandas elegidas."
         extra = unsupported_features({"features": list(bands)})
         if extra:
-            note += (f"<br><span style='color:#b00020'>Estas no se pueden calcular en una escena diaria: {', '.join(extra)}. "
+            note += (f"<br><span style='color:#b00020'>Estas no se pueden calcular en una escena diaria: "
+                     f"{', '.join(self._labels.get(n, n) for n in extra)}. "
                      "El modelo se entrena, pero no servirá para la clasificación diaria.</span>")
         self.band_note.value = note
 
     def _band_preset(self, button):
-        from .fire_rf import BAND_SETS
+        from .fire_rf import BAND_SETS, preset_missing
         wanted = {"Las 13": BAND_SETS["Las 13"], "Las 6": BAND_SETS["Las 6"], "Todas": tuple(self.band_checks)}.get(
             button.description, ())
         for name, box in self.band_checks.items():
             box.value = name in wanted
+        missing = preset_missing(button.description, list(self.band_checks)) if button.description in BAND_SETS else []
+        if missing:
+            self.band_note.value += (f"<br>Del conjunto «{button.description}» faltan en estos archivos: {', '.join(missing)}. "
+                                     "Por eso se marcan menos.")
 
     # entrenamiento
 

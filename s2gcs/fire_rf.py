@@ -28,6 +28,57 @@ BAND_SETS = {name: tuple(dict.fromkeys([*cols, *({**BAND_ALIASES, **INDEX_ALIASE
              for name, cols in _PRESETS.items()}
 
 
+def preset_missing(name: str, names) -> list[str]:
+    """Las columnas de un conjunto (Las 13, Las 6) que no están entre names, ni con su nombre de la tabla ni renombradas.
+    Con el CSV v3, por ejemplo, NBR_min_anterior y NDVI_mediana_anterior no se exportan."""
+    aliases = {**BAND_ALIASES, **INDEX_ALIASES}
+    return [column for column in _PRESETS.get(name, ()) if column not in names and aliases.get(column, column) not in names]
+
+
+# Las bandas de la lista del proyecto, en su orden y con qué es cada una. Es lo que se ve en el panel de entrenamiento
+FEATURE_HELP = {
+    "red_qualityNBR": "Rojo, el día del fuego",
+    "nir_qualityNBR": "Infrarrojo cercano (NIR), el día del fuego: la vegetación sana lo refleja; lo quemado, no",
+    "swir1_qualityNBR": "Infrarrojo de onda corta 1 (SWIR1), el día del fuego",
+    "swir2_qualityNBR": "Infrarrojo de onda corta 2 (SWIR2), el día del fuego: sube en lo quemado",
+    "NDVI_mediana_anterior": "Verdor típico del año calendario anterior (mediana del NDVI)",
+    "NBR_min_anterior": "NBR más bajo del año calendario anterior: si el sitio ya se había quemado",
+    "NDMI_qualityNBR": "Humedad de la vegetación, el día del fuego: (NIR − SWIR1) ÷ (NIR + SWIR1)",
+    "green_qualityNBR": "Verde, el día del fuego",
+    "NBR_min": "NBR más bajo del mes: (NIR − SWIR2) ÷ (NIR + SWIR2)",
+    "NBR2_min": "NBR2 más bajo del mes: contrasta los dos infrarrojos de onda corta",
+    "AWEInsh_min": "Índice de agua (AWEI) más bajo del mes: ayuda a no confundir quemado con agua",
+    "BAI_max": "Índice de área quemada (BAI) más alto del mes",
+    "NDVI_12m_pre": "Verdor en los 12 meses antes del fuego (mediana)",
+    "NBR_12m_pre": "NBR en los 12 meses antes del fuego (mediana)",
+    "MIRBI_12m_pre": "MIRBI, índice de quema del infrarrojo medio, en los 12 meses antes (mediana)",
+    "MIRBI_3m_pre": "MIRBI en los 3 meses antes (mediana)",
+    "NBR_3m_pre": "NBR en los 3 meses antes (mediana)",
+    # lo que una escena da además, calculado desde sus bandas
+    "blue": "Azul de la escena",
+    "ndvi": "NDVI calculado desde las bandas: (NIR − Rojo) ÷ (NIR + Rojo)",
+    "nbr2": "NBR2 calculado desde las bandas: (SWIR1 − SWIR2) ÷ (SWIR1 + SWIR2)",
+    "awei": "AWEInsh calculado desde las bandas: 4(Verde − SWIR1) − (0,25 NIR + 2,75 SWIR2)",
+    "bai": "BAI calculado desde las bandas: 1 ÷ ((0,1 − Rojo)² + (0,06 − NIR)²)",
+    "mirbi": "MIRBI calculado desde las bandas: 10 SWIR2 − 9,8 SWIR1 + 2",
+}
+
+
+def panel_name(feature: str, raw_columns) -> str:
+    """El nombre de la lista del proyecto para una variable: red_qualityNBR para red, NBR_min para nbr, etc., si el CSV trae
+    esa columna (rename_columns la renombró); si no, el mismo nombre."""
+    for old, new in {**BAND_ALIASES, **INDEX_ALIASES}.items():
+        if new == feature and old in raw_columns:
+            return old
+    return feature
+
+
+def panel_order(display_name: str) -> int:
+    """Posición en la lista del proyecto; lo que no está en ella va después."""
+    keys = list(FEATURE_HELP)
+    return keys.index(display_name) if display_name in keys else len(keys)
+
+
 def rename_columns(frame):
     """Si la tabla trae las cinco bandas *_qualityNBR, las renombra a las bandas de una escena (green, red, nir, swir1,
     swir2) y también NDMI_qualityNBR a ndmi y NBR_min a nbr. Con las bandas incompletas no toca nada, porque solo con
