@@ -71,21 +71,22 @@ def _index_values(bands: dict):
     return {name: np.where(valid & np.isfinite(values), values, np.nan).astype("float32") for name, values in out.items()}
 
 
-MEDIANS = ("promedio", "menor", "mayor")
+MEDIANS = ("estandar", "inferior", "superior")
 
 
-def _median(stack, convention: str = "promedio"):
-    """Mediana por píxel ignorando los meses sin dato; NaN si ninguno tiene. Con una cantidad par de meses, "promedio" es el
-    promedio de los dos del medio, "menor" el menor y "mayor" el mayor. Cuál usa GEE se ve con verificar_ventanas_colab.py."""
+def _median(stack, convention: str = "estandar"):
+    """Mediana por píxel ignorando los meses sin dato; NaN si ninguno tiene. Siempre es una mediana. Con una cantidad par de meses
+    hay dos valores en el medio: "estandar" toma el punto medio entre los dos (la mediana de siempre), "inferior" el menor de los
+    dos y "superior" el mayor. Cuál usa GEE se ve con verificar_ventanas_colab.py."""
     if convention not in MEDIANS:
         raise ValueError(f"La mediana debe ser una de {MEDIANS}.")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        if convention == "promedio":
+        if convention == "estandar":
             return np.nanmedian(stack, axis=0).astype("float32")
     count = np.sum(~np.isnan(stack), axis=0)
     ordered = np.sort(stack, axis=0)
-    index = np.maximum((count - 1) // 2 if convention == "menor" else count // 2, 0)
+    index = np.maximum((count - 1) // 2 if convention == "inferior" else count // 2, 0)
     picked = np.take_along_axis(ordered, index[None], axis=0)[0]
     return np.where(count == 0, np.nan, picked).astype("float32")
 
@@ -99,7 +100,7 @@ class MonthWindows:
     cache no la distingue, así que cambia cache_dir si la cambias."""
 
     def __init__(self, locate, month: str, *, cache_dir=None, env=None, workers: int = 6, chunk_rows: int = 128,
-                 median: str = "promedio"):
+                 median: str = "estandar"):
         self.locate, self.month, self.median = locate, month, median
         self.cache_dir = Path(cache_dir) / month if cache_dir else None
         self.env = env or contextlib.nullcontext

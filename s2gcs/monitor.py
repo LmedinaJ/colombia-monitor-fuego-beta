@@ -171,7 +171,7 @@ def _windows_for(config: MonitorConfig, client, bundle, month: str):
     root = config.rutas.escenas.rstrip("/").removesuffix("/SINGLE_MOSAICS")
     key = (root, month)
     if key not in _windows:
-        _windows[key] = MonthWindows(gcs_locator(client, root), month, cache_dir=work_dir(config) / "ventanas_promedio",
+        _windows[key] = MonthWindows(gcs_locator(client, root), month, cache_dir=work_dir(config) / "ventanas_estandar",
                                      env=SceneArchive(client, config.rutas.escenas).read_env)
     return _windows[key]
 

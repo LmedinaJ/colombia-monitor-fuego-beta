@@ -134,10 +134,10 @@ class MedianTests(unittest.TestCase):
         stack = np.full((4, 3), np.nan, dtype="float32")
         stack[:, 0] = [1, 2, 3, 4]                  # cuatro meses con dato
         stack[:3, 1] = [10, 20, 30]                 # tres meses con dato
-        self.assertEqual(MEDIANS, ("promedio", "menor", "mayor"))
-        self.assertEqual(_median(stack, "promedio")[0], 2.5)
-        self.assertEqual(_median(stack, "menor")[0], 2)
-        self.assertEqual(_median(stack, "mayor")[0], 3)
+        self.assertEqual(MEDIANS, ("estandar", "inferior", "superior"))
+        self.assertEqual(_median(stack, "estandar")[0], 2.5)
+        self.assertEqual(_median(stack, "inferior")[0], 2)
+        self.assertEqual(_median(stack, "superior")[0], 3)
         for convention in MEDIANS:                  # con una cantidad impar las tres formas dan la del medio
             self.assertEqual(float(_median(stack, convention)[1]), 20.0)
             self.assertTrue(np.isnan(_median(stack, convention)[2]))

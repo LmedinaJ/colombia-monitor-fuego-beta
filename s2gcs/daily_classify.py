@@ -176,7 +176,7 @@ def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_
                     tag: str = "", days=None, limit: int | None = None, threshold: float = 0.5, shift=None,
                     exclude=EXCLUDE_SCL, overwrite: bool = False, local: bool = False, pixel_m: int | None = None,
                     minmax: str = "mes", monthly_root: str | None = None,
-                    mosaic_method: str = "MINNBR", window_median: str = "promedio", log=print):
+                    mosaic_method: str = "MINNBR", window_median: str = "estandar", log=print):
     """Clasifica las escenas una a una. Cada resultado se escribe en work_dir, se sube a out_uri (una carpeta gs://)
     con write_client y se borra de work_dir. Una escena que ya está en out_uri se salta, salvo que overwrite sea True;
     entonces se clasifica de nuevo y se reemplaza. days limita las fechas, limit el número de escenas y exclude
@@ -189,7 +189,7 @@ def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_
     Con una sola escena los tres dan lo mismo. "acumulado" y "mes" leen las otras escenas, así que no funcionan con local=True.
     Las ventanas (NDVI_12m_pre, ...) salen de los mosaicos mensuales COG de monthly_root (la carpeta MONTHLY; por defecto la
     que contiene a root), carpeta mosaic_method, y se guardan en work_dir/ventanas_<mediana> para las escenas del mismo tile y mes.
-    window_median: forma de la mediana de los meses (promedio, menor o mayor; ver month_windows)."""
+    window_median: forma de la mediana de los 12 meses (estandar, inferior o superior; todas son medianas, ver month_windows)."""
     import pandas as pd
     from google.api_core.exceptions import PreconditionFailed
     _refuse_lags(bundle)      # falla antes de listar y bajar nada
