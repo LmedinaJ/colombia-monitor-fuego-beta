@@ -16,6 +16,7 @@ from .units import DEFAULT_PIXEL_M
 from .scene_access import BAND_FILES, EXCLUDE_SCL, SceneArchive, corrected_calibration, quantize, reflectance
 
 MASKED = 255
+MINMAX_MODES = ("escena", "acumulado", "mes")
 
 
 def _refuse_lags(bundle):
@@ -46,8 +47,9 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
     y probabilidad de fuego (0 a 100, 255 donde está enmascarado). Devuelve un dict con los conteos, o None cuando la escena
     no llega a la región.
     NBR2_min, AWEInsh_min y BAI_max, si el modelo las usa, salen de las escenas diarias: con minmax "escena" es el valor de
-    esta escena; con "mes" es el mínimo o máximo entre esta escena y month_scenes (las otras del mismo tile, como lista de
-    dicts con base y calibration). Sin otras escenas, "mes" da lo mismo que "escena".
+    esta escena; con "mes" o "acumulado" es el mínimo o máximo entre esta escena y month_scenes (las otras del mismo tile,
+    como lista de dicts con base y calibration; quién las elige lo decide classify_scenes). Sin otras escenas da lo mismo
+    que "escena".
     Las ventanas (NDVI_12m_pre, ...) se leen con windows, un MonthWindows del mes de la escena; tile identifica la franja
     en su cache. Si el modelo usa ventanas y no se da windows, falla."""
     import geopandas as gpd
@@ -59,8 +61,8 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
 
     shift = shift or {}
     _refuse_lags(bundle)
-    if minmax not in ("mes", "escena"):
-        raise ValueError('minmax debe ser "mes" o "escena".')
+    if minmax not in MINMAX_MODES:
+        raise ValueError(f"minmax debe ser uno de {MINMAX_MODES}.")
     names = tuple(bundle.get("features") or FEATURES)
     wanted = [name for name in names if name in MONTH_FEATURES]
     wanted_windows = [name for name in names if name in WINDOW_FEATURES]
@@ -103,7 +105,7 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
         sources = {name: rasterio.open(f"{base}/{band}.tif") for name, band in BAND_FILES.items()}
         scl_file = rasterio.open(f"{base}/SCL.tif")
         others = []
-        if wanted and minmax == "mes":
+        if wanted and minmax != "escena":
             for other in month_scenes:
                 others.append(dict(
                     calibration=corrected_calibration(other["base"], other["calibration"]), scl=rasterio.open(f"{other['base']}/SCL.tif"),
@@ -173,32 +175,34 @@ def classify_scene(base: str, calibration: dict, region, bundle, out_path, *, th
 def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_dir, out_uri, *, write_client=None,
                     tag: str = "", days=None, limit: int | None = None, threshold: float = 0.5, shift=None,
                     exclude=EXCLUDE_SCL, overwrite: bool = False, local: bool = False, pixel_m: int | None = None,
-                    minmax: str = "mes", hasta_fecha: bool = False, monthly_root: str | None = None,
+                    minmax: str = "mes", monthly_root: str | None = None,
                     mosaic_method: str = "MINNBR", window_median: str = "promedio", log=print):
     """Clasifica las escenas una a una. Cada resultado se escribe en work_dir, se sube a out_uri (una carpeta gs://)
     con write_client y se borra de work_dir. Una escena que ya está en out_uri se salta, salvo que overwrite sea True;
     entonces se clasifica de nuevo y se reemplaza. days limita las fechas, limit el número de escenas y exclude
     es la lista de clases SCL que quedan sin clasificar. Con local los archivos de cada escena se descargan a work_dir
     y se leen del disco, y se borran después de la escena. Devuelve una tabla con los resultados.
-    NBR2_min, AWEInsh_min y BAI_max (si el modelo las usa): con minmax "mes" son el mínimo o máximo entre las escenas del
-    mismo tile de scenes (con una sola, el valor de esa escena); con hasta_fecha solo cuentan las de ese día o anteriores.
-    Con "escena" es el valor de la propia escena. "mes" lee todas esas escenas, así que no funciona con local=True.
+    NBR2_min, AWEInsh_min y BAI_max (si el modelo las usa), según minmax:
+      "escena":    el valor de la propia escena.
+      "acumulado": el mínimo o máximo entre la escena y las anteriores del mismo mes y tile (las de ese día o antes).
+      "mes":       el mínimo o máximo entre todas las escenas del mismo mes y tile que haya en scenes.
+    Con una sola escena los tres dan lo mismo. "acumulado" y "mes" leen las otras escenas, así que no funcionan con local=True.
     Las ventanas (NDVI_12m_pre, ...) salen de los mosaicos mensuales COG de monthly_root (la carpeta MONTHLY; por defecto la
     que contiene a root), carpeta mosaic_method, y se guardan en work_dir/ventanas_<mediana> para las escenas del mismo tile y mes.
     window_median: forma de la mediana de los meses (promedio, menor o mayor; ver month_windows)."""
     import pandas as pd
     from google.api_core.exceptions import PreconditionFailed
     _refuse_lags(bundle)      # falla antes de listar y bajar nada
-    if minmax not in ("mes", "escena"):
-        raise ValueError('minmax debe ser "mes" o "escena".')
+    if minmax not in MINMAX_MODES:
+        raise ValueError(f"minmax debe ser uno de {MINMAX_MODES}.")
     uses_month = any(name in MONTH_FEATURES for name in (bundle.get("features") or FEATURES))
     uses_windows = any(name in WINDOW_FEATURES for name in (bundle.get("features") or FEATURES))
     if monthly_root is None:
         monthly_root = root.rstrip("/").removesuffix("/SINGLE_MOSAICS")
     locate = gcs_locator(client, monthly_root, mosaic_method) if uses_windows else None
     windows_by_month = {}
-    if uses_month and minmax == "mes" and local:
-        raise NotImplementedError('Con local=True usa minmax="escena": "mes" necesita leer las otras escenas del tile.')
+    if uses_month and minmax != "escena" and local:
+        raise NotImplementedError('Con local=True usa minmax="escena": "acumulado" y "mes" necesitan leer las otras escenas del tile.')
     archive = SceneArchive(client, root)
     write_client = write_client or client
     out_bucket, out_prefix = split_gcs_root(out_uri)
@@ -225,10 +229,10 @@ def classify_scenes(client, root: str, scenes: list[dict], region, bundle, work_
                                                   env=archive.read_env, median=window_median)
             windows = windows_by_month[month]
         others = []
-        if uses_month and minmax == "mes":
+        if uses_month and minmax != "escena":
             others = [dict(base=archive.path(o), calibration=archive.calibration(o)) for o in scenes
                       if o["tile"] == scene["tile"] and o["product"] != scene["product"]
-                      and (not hasta_fecha or o["day"] <= scene["day"])]
+                      and (minmax == "mes" or o["day"] <= scene["day"])]
         if local_files:
             folder = work_dir / "escena" / scene["product"]
             try:

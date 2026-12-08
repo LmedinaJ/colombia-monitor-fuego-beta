@@ -177,18 +177,18 @@ class FireRfTests(unittest.TestCase):
             return None
 
         client = support.FakeClient()
-        for mode, since in (("mes", False), ("mes", True), ("escena", False)):
+        for mode in ("mes", "acumulado", "escena"):
             seen.clear()
             with patch.object(daily_classify, "classify_scene", fake), \
                     patch.object(daily_classify.SceneArchive, "calibration", return_value=CALIBRATION), \
                     patch.object(daily_classify.SceneArchive, "read_env", return_value=contextlib.nullcontext()):
                 with tempfile.TemporaryDirectory() as tmp:
                     daily_classify.classify_scenes(client, "gs://bucket/base", scenes, box(0, 0, 1, 1), bundle, tmp,
-                                                   "gs://bucket/out", minmax=mode, hasta_fecha=since, log=lambda *_: None)
+                                                   "gs://bucket/out", minmax=mode, log=lambda *_: None)
             others = {name: sorted(o["base"].rsplit("/", 1)[-1] for o in kw.get("month_scenes", [])) for name, kw in seen.items()}
             if mode == "escena":
                 self.assertTrue(all(not v for v in others.values()))
-            elif not since:
+            elif mode == "mes":
                 self.assertEqual(others["P2"], ["P1", "P3"])      # las otras del mismo tile, no la de otro tile
                 self.assertEqual(others["P4"], [])
             else:
