@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------
 // 1. Configuración
 // ---------------------------------------------------------------
-var sampleYear = 2025;            // año de las tablas de muestras a listar
+var sampleYears = [2025];       // años de las tablas de muestras a listar, por ejemplo [2024, 2025]
 
 // Banda y umbral de Cloud Score+, como en M1 y el toolkit
 var QA_BAND = 'cs';
@@ -28,10 +28,13 @@ var METHOD = 'minnbr';
 //  'legacy' blue..swir2, nbr, dayOfYear + LAGS y deltas de abajo
 var BAND_SET = 'v3';
 
-// v3: de dónde salen los mosaicos mensuales (el del mes de la muestra y los 12 anteriores)
-//  'scenes' se arman aquí desde las escenas S2, igual que M1: Cloud Score+ >= MOSAIC_CS, qualityMosaic('nbr'),
-//           bandas x0.01 en byte. Sirve aunque el mosaico de ese mes no esté exportado
-//  'assets' se leen de los mosaicos exportados a GEE (MOSAIC_BASE); un mes que falte queda sin dato
+// v3: de dónde salen los mosaicos mensuales (el del mes de la muestra, los 12 anteriores y los 12 del año calendario anterior)
+//  'scenes' se arman aquí desde las escenas S2 con las mismas reglas de M1 (01_export_monthly_mosaics.js): Cloud Score+ >= MOSAIC_CS,
+//           qualityMosaic('nbr') (el píxel de menor NBR), bandas x0.01 como byte. Sirve para cualquier mes, exportado o no, y todos
+//           los meses se arman igual. Son hasta 25 mosaicos por tabla, así que el cálculo es pesado: si sale
+//           "Computed value is too large" con 'scenes', usa 'assets'. No aplica la lista de escenas excluidas si no se puede
+//           cargar el módulo (mira el aviso de la Console): los mosaicos exportados de M1 sí la aplican.
+//  'assets' se leen de los mosaicos exportados a GEE (MOSAIC_BASE): es lo más liviano, pero un mes que no esté exportado queda sin dato
 var MOSAIC_SOURCE = 'scenes';
 // Mosaicos exportados (una colección por banda, imágenes con period_key aaaa_mm), hechos con este umbral de nubes
 var MOSAIC_BASE = 'projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY/MINNBR/';
@@ -48,6 +51,22 @@ var LAGS = [1, 3];
 // También agrega las diferencias actual - antes de los meses con lag
 var ADD_DELTAS = true;
 
+// Al crear la tarea de exportación de una tabla, imprime en la Console lo que hace falta para diagnosticar:
+// cuántos meses hay en cada ventana, las bandas del resultado y la primera muestra con sus valores.
+// Mientras se prueba déjalo en true; para lanzar muchas tablas (región o todas) ponlo en false.
+var DEBUG = true;
+
+// Cómo se toman los píxeles de los polígonos de muestras (cada píxel tomado es una fila del CSV):
+//  'stratified' un número fijo de píxeles al azar de cada clase (fuego y no fuego) entre todos los polígonos de la tabla,
+//               POINTS_PER_CLASS de cada una. Deja las clases equilibradas y el CSV de tamaño controlado
+//  'all'        todos los píxeles de todos los polígonos (sampleRegions). Una tabla con millones de píxeles (r23 tiene 1,2
+//               millones, r01 unos 100 mil) falla con "Computed value is too large"
+// Con 'stratified' las filas conservan lon, lat y fire, pero no las demás propiedades de cada polígono.
+// Usa los mismos valores en todas las tablas de un modelo.
+var SAMPLING = 'stratified';
+var POINTS_PER_CLASS = 1000;
+var SAMPLING_SEED = 1;
+
 // Tamaño de píxel en metros para el CSV de muestras y la exportación del mosaico (10 o 20).
 // El modelo RF lo toma del CSV (columna scale_m) y clasifica las escenas diarias al mismo tamaño.
 var SCALE = 10;
@@ -57,6 +76,14 @@ var exportFolder = 'projects/YOUR_PROJECT/assets/YOUR_FOLDER';   // <- definir a
 
 // Carpeta de Google Drive para los valores de banda de las muestras (CSV)
 var driveFolder = 'FuegoMonitor';
+
+// A dónde se exportan las muestras con sus valores de banda; en el panel hay una casilla para cada destino (estos son sus valores
+// iniciales). Los dos pueden ir a la vez, pero lo normal es uno: así no se repite lo que ya se exportó al otro.
+//  Drive: un CSV por tabla y set.  Asset: una tabla de GEE por tabla y set, con el mismo nombre del CSV. La carpeta del asset tiene
+//  que existir y un asset no se puede reemplazar: si ya está, bórralo antes de exportar de nuevo.
+var EXPORT_TO_DRIVE = false;
+var EXPORT_TO_ASSET = true;
+var samplesValuesFolder = 'projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/MONITOR_01/LIBRARY_SAMPLES/SAMPLES_DELTAS';
 
 var samplesRoot = 'projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/MONITOR_01/LIBRARY_SAMPLES';
 // Regiones: el campo 'region' (ej. 31) coincide con el rXX de los nombres de muestras,
@@ -248,11 +275,11 @@ var legend = ui.Panel([
 
 var infoLabel = ui.Label('', {fontSize: '12px', whiteSpace: 'pre'});
 var exportBtn = ui.Button({label: 'Exportar este mosaico a asset', style: {stretch: 'horizontal'}});
-var exportSamplesBtn = ui.Button({label: 'Exportar muestras + bandas → Drive (esta tabla)',
+var exportSamplesBtn = ui.Button({label: 'Exportar muestras + bandas (esta tabla)',
                                   style: {stretch: 'horizontal'}});
-var exportRegionSamplesBtn = ui.Button({label: 'Exportar muestras + bandas → Drive (esta REGIÓN)',
+var exportRegionSamplesBtn = ui.Button({label: 'Exportar muestras + bandas (esta REGIÓN)',
                                         style: {stretch: 'horizontal'}});
-var exportAllSamplesBtn = ui.Button({label: 'Exportar muestras + bandas → Drive (TODAS las tablas)',
+var exportAllSamplesBtn = ui.Button({label: 'Exportar muestras + bandas (TODAS las tablas)',
                                      style: {stretch: 'horizontal'}});
 var exportRegionsBtn = ui.Button({label: 'Exportar regiones → Drive (GeoJSON)',
                                   style: {stretch: 'horizontal'}});
@@ -268,7 +295,11 @@ panel.add(showRegion);
 panel.add(legend);
 panel.add(infoLabel);
 if (BAND_SET !== 'v3') panel.add(exportBtn);   // en v3 los mosaicos mensuales ya están exportados
-panel.add(ui.Label('Carpeta de Drive: ' + driveFolder, {fontSize: '12px', color: '555555'}));
+panel.add(ui.Label('Destino de las muestras (lo que esté marcado):', {fontSize: '12px', color: '555555'}));
+var exportDriveCheck = ui.Checkbox('Drive (CSV en la carpeta ' + driveFolder + ')', EXPORT_TO_DRIVE);
+var exportAssetCheck = ui.Checkbox('Asset de GEE (SAMPLES_DELTAS)', EXPORT_TO_ASSET);
+panel.add(exportDriveCheck);
+panel.add(exportAssetCheck);
 panel.add(exportSamplesBtn);
 panel.add(exportRegionSamplesBtn);
 panel.add(exportAllSamplesBtn);
@@ -466,23 +497,27 @@ function keyOf(year, month, shift) {
   return d.getFullYear() + '_' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1);
 }
 
-// Una banda del mosaico mensual exportado (reflectancia x100 como byte); enmascarada si ese mes no está
+// Una banda del mosaico mensual exportado (reflectancia x100 como byte). Si ese mes no está exportado queda sin dato: el
+// mosaico se une a una imagen vacía (enmascarada) en vez de preguntar con ee.Algorithms.If, que multiplicaba el tamaño del cálculo
 function monthBand(collection, name, key) {
-  var col = ee.ImageCollection(MOSAIC_BASE + collection).filter(ee.Filter.eq('period_key', key));
-  return ee.Image(ee.Algorithms.If(col.size().gt(0), col.mosaic(), ee.Image.constant(0).selfMask()))
-    .select([0], [name]).toFloat();
+  var empty = ee.Image.constant(0).selfMask().rename(name).toFloat();
+  var col = ee.ImageCollection(MOSAIC_BASE + collection).filter(ee.Filter.eq('period_key', key))
+    .map(function (img) { return img.select([0], [name]).toFloat(); });      // mismo nombre y tipo que la imagen vacía
+  return col.merge(ee.ImageCollection([empty])).mosaic();
 }
 
-// Las seis bandas del mosaico del mes (year, month) movido shift meses, reflectancia x100 en byte
-function monthSix(geom, year, month, shift) {
+// Las bandas del mosaico del mes (year, month) movido shift meses, reflectancia x100 en byte. Solo las que se piden:
+// con 25 meses por muestra, cada banda de más agranda el cálculo
+function monthSix(geom, year, month, shift, bands) {
+  bands = bands || bandsOut;
   if (MOSAIC_SOURCE === 'assets') {
     var key = keyOf(year, month, shift);
-    return ee.Image.cat(bandsOut.map(function (n) { return monthBand(n, n, key); }));
+    return ee.Image.cat(bands.map(function (n) { return monthBand(n, n, key); }));
   }
   var d = new Date(year, month - 1 + shift, 1);
   var start = ee.Date.fromYMD(d.getFullYear(), d.getMonth() + 1, 1);
   var collection = maskedCollection(geom, start, start.advance(1, 'month'), MOSAIC_CS).map(addNbr);
-  return collection.qualityMosaic('nbr').select(bandsOut).multiply(0.01).toByte().toFloat();
+  return collection.qualityMosaic('nbr').select(bands).multiply(0.01).toByte().toFloat();
 }
 
 // Índices de un mosaico mensual sobre reflectancia 0-1
@@ -508,43 +543,143 @@ function minMaxFromScenes(job, geom) {
   ]);
 }
 
-function mosaicStack(job, geom) {
-  var now = monthSix(geom, job.year, job.month, 0);
+// Índices (NDVI, NBR, NDMI, MIRBI) de los mosaicos exportados de esos meses, como UNA colección. Es lo más liviano para GEE:
+// una sola colección filtrada por period_key y un solo map, en vez de un mosaico por mes y banda (100 en total). Un mes que no
+// está exportado simplemente no aparece y la mediana o el mínimo lo ignoran. Cada banda es una colección con una imagen por mes.
+function exportedIndices(keys) {
+  var of = function (name) { return ee.ImageCollection(MOSAIC_BASE + name); };
+  return of('red').filter(ee.Filter.inList('period_key', keys)).map(function (img) {
+    var key = img.get('period_key');
+    var band = function (name) {
+      return ee.Image(of(name).filter(ee.Filter.eq('period_key', key)).first()).select([0], [name]).toFloat();
+    };
+    var six = ee.Image.cat([img.select([0], ['red']).toFloat(), band('nir'), band('swir1'), band('swir2')]);
+    return monthIndices(six).set('period_key', key);
+  });
+}
+
+function monthKeys(year, month, from, to) {      // los meses year-month + from ... year-month + to, como aaaa_mm
+  var keys = [];
+  for (var shift = from; shift <= to; shift++) keys.push(keyOf(year, month, shift));
+  return keys;
+}
+
+// Imagen vacía (enmascarada) con las bandas de monthIndices: se une a las colecciones para que, si no hay ningún mes exportado,
+// el resultado siga teniendo sus bandas (sin dato, -9999 en el CSV) en vez de perderlas
+var NO_MONTH = 'ninguno';
+function emptyMonth() {
+  return ee.ImageCollection([ee.Image.constant([0, 0, 0, 0]).selfMask().rename(['NDVI', 'NBR', 'NDMI', 'MIRBI']).toFloat()
+    .set('period_key', NO_MONTH)]);
+}
+
+// Las dos colecciones de índices mensuales: los 12 meses antes del mes de la muestra y enero a diciembre de year - 1
+function windowCollections(job, geom) {
+  var past, last;
+  if (MOSAIC_SOURCE === 'assets') {
+    // Los 12 meses antes del primer día del mes (los 3 últimos son la ventana corta) y enero a diciembre de year - 1
+    past = exportedIndices(monthKeys(job.year, job.month, -12, -1));
+    last = exportedIndices(monthKeys(job.year - 1, 1, 0, 11));
+  } else {
+    // 'scenes': un mosaico armado desde las escenas por mes (pesado: puede salir "Computed value is too large")
+    var months = function (year, month, from, to) {
+      var out = [];
+      for (var shift = from; shift <= to; shift++) {
+        var d = new Date(year, month - 1 + shift, 1);
+        out.push(monthIndices(monthSix(geom, d.getFullYear(), d.getMonth() + 1, 0, ['red', 'nir', 'swir1', 'swir2']))
+                   .set('period_key', keyOf(year, month, shift)));
+      }
+      return ee.ImageCollection.fromImages(out);
+    };
+    past = months(job.year, job.month, -12, -1);
+    last = months(job.year - 1, 1, 0, 11);
+  }
+  return {past: past.merge(emptyMonth()), last: last.merge(emptyMonth())};
+}
+
+function windowBands(job, geom) {
+  var cols = windowCollections(job, geom), past = cols.past, last = cols.last;
+  var recent = past.filter(ee.Filter.inList('period_key', monthKeys(job.year, job.month, -3, -1).concat([NO_MONTH])));
+  return ee.Image.cat([
+    past.select(['NDVI', 'NBR', 'MIRBI']).median().rename(['NDVI_12m_pre', 'NBR_12m_pre', 'MIRBI_12m_pre']),
+    recent.select(['MIRBI', 'NBR']).median().rename(['MIRBI_3m_pre', 'NBR_3m_pre']),
+    last.select('NBR').min().rename('NBR_min_anterior'),
+    last.select('NDVI').median().rename('NDVI_mediana_anterior')
+  ]);
+}
+
+// Los bloques del resultado v3, por separado (así el diagnóstico puede probar cada uno)
+function mosaicParts(job, geom) {
+  var now = monthSix(geom, job.year, job.month, 0, ['green', 'red', 'nir', 'swir1', 'swir2']);
   var quality = now.select(['red', 'nir', 'swir1', 'swir2', 'green'],
                            ['red_qualityNBR', 'nir_qualityNBR', 'swir1_qualityNBR', 'swir2_qualityNBR', 'green_qualityNBR']);
   var nowIdx = monthIndices(now);
-  var inMonth = ee.Image.cat([nowIdx.select('NDMI').rename('NDMI_qualityNBR'), nowIdx.select('NBR').rename('NBR_min')]);
-
-  // Los 12 meses antes del primer día del mes; los 3 últimos son la ventana corta
-  var past = [];
-  for (var lag = 12; lag >= 1; lag--) past.push(monthIndices(monthSix(geom, job.year, job.month, -lag)));
-  var pre12 = ee.ImageCollection.fromImages(past).select(['NDVI', 'NBR', 'MIRBI']).median()
-    .rename(['NDVI_12m_pre', 'NBR_12m_pre', 'MIRBI_12m_pre']);
-  var pre3 = ee.ImageCollection.fromImages(past.slice(-3)).select(['MIRBI', 'NBR']).median()
-    .rename(['MIRBI_3m_pre', 'NBR_3m_pre']);
-
-  // Año calendario anterior (enero a diciembre de year - 1) con los mismos mosaicos mensuales
-  var lastYear = [];
-  for (var m = 1; m <= 12; m++) lastYear.push(monthIndices(monthSix(geom, job.year - 1, m, 0)));
-  var lastYearCol = ee.ImageCollection.fromImages(lastYear);
-  var anterior = ee.Image.cat([
-    lastYearCol.select('NBR').min().rename('NBR_min_anterior'),
-    lastYearCol.select('NDVI').median().rename('NDVI_mediana_anterior')
-  ]);
-
-  var stack = ee.Image.cat([quality, inMonth, pre12, pre3, anterior]);
+  var parts = {
+    mes: ee.Image.cat([quality, nowIdx.select('NDMI').rename('NDMI_qualityNBR'), nowIdx.select('NBR').rename('NBR_min')]),
+    ventanas: windowBands(job, geom)
+  };
   if (MINMAX_SOURCE === 'exported') {
     var key = keyOf(job.year, job.month, 0);
-    Object.keys(EXPORTED_MINMAX).forEach(function (name) {
-      stack = stack.addBands(monthBand(name.toLowerCase(), name, key).divide(EXPORTED_MINMAX[name]));
-    });
+    parts.minmax = ee.Image.cat(Object.keys(EXPORTED_MINMAX).map(function (name) {
+      return monthBand(name.toLowerCase(), name, key).divide(EXPORTED_MINMAX[name]);
+    }));
   } else if (MINMAX_SOURCE === 'scenes') {
-    stack = stack.addBands(minMaxFromScenes(job, geom));
+    parts.minmax = minMaxFromScenes(job, geom);
   }
-  return stack;
+  return parts;
+}
+
+function mosaicStack(job, geom) {
+  var parts = mosaicParts(job, geom);
+  return ee.Image.cat(Object.keys(parts).map(function (name) { return parts[name]; }));
+}
+
+// Lo que se imprime en la Console con DEBUG = true
+function debugReport(job, set, stack, sampled, geom) {
+  var real = function (col) { return col.filter(ee.Filter.neq('period_key', NO_MONTH)); };
+  var cols = windowCollections(job, geom);
+  var table = ee.FeatureCollection(set.id);
+  print('--- DEBUG ' + job.name + ' (set ' + set.sampleId + ') ---');
+  print('Fuente de mosaicos: ' + MOSAIC_SOURCE + ' | min/max: ' + MINMAX_SOURCE + ' | píxel: ' + SCALE + ' m');
+  print('Meses en la ventana de 12 antes de ' + job.year + '-' + job.month + ' (deben ser 12; con assets, solo los exportados):', real(cols.past).size());
+  print('Meses del año anterior ' + (job.year - 1) + ' (deben ser 12; con assets, solo los exportados):', real(cols.last).size());
+  print('period_key de la ventana de 12:', real(cols.past).aggregate_array('period_key'));
+  print('period_key del año anterior:', real(cols.last).aggregate_array('period_key'));
+  print('Bandas del resultado (deben ser 17 con min/max):', stack.bandNames());
+  print('Muestras de la tabla:', table.size());
+  // Las muestras son polígonos: cada uno da un píxel por cada SCALE m. Si el total es de millones, la tabla que se exporta
+  // es demasiado grande ("Computed value is too large") aunque el cálculo de las bandas sea liviano
+  print('Área de las muestras (km²):', table.geometry().area(1).divide(1e6));
+  var perPolygon = ee.Image.constant(1).rename('n').reduceRegions({collection: table, reducer: ee.Reducer.count(), scale: SCALE});
+  print('Píxeles en total (filas del CSV):', perPolygon.aggregate_sum('count'));
+  print('Píxeles del polígono más grande:', perPolygon.aggregate_max('count'));
+  print('Polígonos con más de 100000 píxeles:', perPolygon.filter(ee.Filter.gt('count', 100000)).size());
+  // Cada bloque sobre una sola muestra: el que falle con "too large" es el que hay que aligerar
+  var parts = mosaicParts(job, geom);
+  Object.keys(parts).forEach(function (name) {
+    print('Bloque «' + name + '» sobre la primera muestra:',
+          parts[name].unmask(-9999).sampleRegions({collection: table.limit(1), scale: SCALE, tileScale: 8}));
+  });
+  print('Todo junto sobre la primera muestra:', sampled.limit(1));
+}
+
+// Los píxeles de las muestras con las bandas de comp, según SAMPLING
+function samplePixels(table, comp) {
+  if (SAMPLING === 'all') {
+    return comp.sampleRegions({collection: table, scale: SCALE, geometries: true, tileScale: 8});
+  }
+  // La etiqueta de los polígonos como imagen (sin dato fuera de ellos; donde dos polígonos se solapan gana fuego)
+  var fire = table.reduceToImage(['fire'], ee.Reducer.max()).rename('fire').toInt();
+  return comp.addBands(fire).stratifiedSample({
+    numPoints: 0, classBand: 'fire', region: table.geometry(), scale: SCALE, seed: SAMPLING_SEED,
+    classValues: [0, 1], classPoints: [POINTS_PER_CLASS, POINTS_PER_CLASS], geometries: true, tileScale: 8
+  });
 }
 
 function exportSamples(job, set, thr) {
+  if (!exportDriveCheck.getValue() && !exportAssetCheck.getValue()) {
+    print('No hay destino: marca Drive y/o Asset en el panel. No se creó ninguna tarea.');
+    return;
+  }
   // Límites de las muestras en vez del polígono completo de la región: la geometría
   // de la región es enorme en algunas regiones y se incrustaba una vez por mosaico ("value too large")
   var geom = ee.FeatureCollection(set.id).geometry().bounds();
@@ -554,12 +689,8 @@ function exportSamples(job, set, thr) {
               BAND_SET === 'v2' ? featureStack(job, geom, thr) : lagStack(job, geom, thr);
   var comp = stack.unmask(-9999);
 
-  var sampled = comp.sampleRegions({
-    collection: ee.FeatureCollection(set.id),
-    scale: SCALE,
-    geometries: true,
-    tileScale: 8
-  }).map(function (f) {
+  var raw = samplePixels(ee.FeatureCollection(set.id), comp);
+  var sampled = raw.map(function (f) {
     var c = f.geometry().centroid(1).coordinates();
     return f.set({
       table: job.name,
@@ -578,16 +709,27 @@ function exportSamples(job, set, thr) {
     });
   });
 
+  if (DEBUG) debugReport(job, set, stack, sampled, geom);
+
   // Id del set y fecha de las geometrías en el nombre: samples_minnbr_0004_20261130_r01_..._2025_02
   var stamp = set.updated ? set.updated.replace(/-/g, '') + '_' : '';
   var fileName = 'samples_' + METHOD + '_' + set.sampleId + '_' + stamp + job.name;
-  Export.table.toDrive({
-    collection: sampled,
-    description: fileName,
-    folder: driveFolder,
-    fileNamePrefix: fileName,
-    fileFormat: 'CSV'
-  });
+  if (exportDriveCheck.getValue()) {
+    Export.table.toDrive({
+      collection: sampled,
+      description: fileName,
+      folder: driveFolder,
+      fileNamePrefix: fileName,
+      fileFormat: 'CSV'
+    });
+  }
+  if (exportAssetCheck.getValue()) {
+    Export.table.toAsset({
+      collection: sampled,
+      description: 'asset_' + fileName,
+      assetId: samplesValuesFolder + '/' + fileName
+    });
+  }
 }
 
 exportSamplesBtn.onClick(function () {
@@ -656,9 +798,11 @@ exportRegionsBtn.onClick(function () {
 // ---------------------------------------------------------------
 findTables(samplesRoot, function (allTables) {
   allTables.forEach(function (t) {
+    // SAMPLES_DELTAS está dentro de LIBRARY_SAMPLES: lo que se exporta ahí (muestras con valores de banda) no es una tabla de polígonos
+    if (t.id.indexOf(samplesValuesFolder + '/') === 0) return;
     var n = shortName(t.id);
     var p = parseName(n);   // multi_* y otros patrones devuelven null
-    if (p && p.year === sampleYear) {
+    if (p && sampleYears.indexOf(p.year) >= 0) {
       if (!jobs[n]) jobs[n] = {name: n, region: p.region, year: p.year, month: p.month, sets: [], set: null};
       jobs[n].sets.push({id: t.id, sampleId: sampleIdOf(t.id), updated: t.updated});
     }
