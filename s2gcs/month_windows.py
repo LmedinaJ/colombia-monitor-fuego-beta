@@ -1,7 +1,7 @@
 """NDVI_12m_pre, NBR_12m_pre, MIRBI_12m_pre, MIRBI_3m_pre, NBR_3m_pre, NBR_min_anterior y NDVI_mediana_anterior leídos de los
 mosaicos mensuales de GCS.
 
-En el entrenamiento (gee/02_samples_fromMosaic.js, v3) son la mediana de los índices de los 12 mosaicos mensuales anteriores
+En el entrenamiento (gee/03_samples_fromMosaic.js, v3) son la mediana de los índices de los 12 mosaicos mensuales anteriores
 al primer día del mes de la muestra, y la de los 3 últimos. Aquí se leen esos mismos mosaicos, ya exportados como COG
 (MINNBR/<AAAA_MM>/COG/image_..._<banda>_<AAAA_MM>_cog.tif), sobre la malla de la escena que se clasifica. Las bandas están
 en reflectancia % como byte, igual que cuando se calcularon en GEE; el píxel sin dato tiene dayOfYear = 0.

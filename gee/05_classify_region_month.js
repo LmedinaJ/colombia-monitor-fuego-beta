@@ -66,13 +66,13 @@ var REGION_MODELS = {
   31: 'rf_r31_multi'
 };
 
-// Cloud Score+ y mosaico, igual que 01_export_monthly_mosaics.js y 02_samples_fromMosaic.js
+// Cloud Score+ y mosaico, igual que 01_export_monthly_mosaics.js y 03_samples_fromMosaic.js
 var QA_BAND = 'cs';
 var MOSAIC_CS = 0.40;
 var EXPORTED_MINMAX = {NBR2_min: 10000, AWEInsh_min: 1000, BAI_max: 10};   // factor de escala del int16 de los mosaicos exportados
 
 // ---------------------------------------------------------------
-// 2. Mosaicos mensuales: exportados o al vuelo (las mismas reglas que 02_samples_fromMosaic.js)
+// 2. Mosaicos mensuales: exportados o al vuelo (las mismas reglas que 03_samples_fromMosaic.js)
 // ---------------------------------------------------------------
 var s2 = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED');
 var csPlus = ee.ImageCollection('GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED');
@@ -161,7 +161,7 @@ function monthIndices(six) {
   ]);
 }
 
-// Índices de los mosaicos exportados de esos meses como UNA colección (ver 02_samples_fromMosaic.js)
+// Índices de los mosaicos exportados de esos meses como UNA colección (ver 03_samples_fromMosaic.js)
 function exportedIndices(keys) {
   var of = function (name) { return ee.ImageCollection(MOSAIC_BASE + name); };
   return of('red').filter(ee.Filter.inList('period_key', keys)).map(function (img) {
@@ -339,7 +339,7 @@ function selection() {
 
 function setInfo(lines) { infoLabel.setValue(lines.join('\n')); }
 
-// Falso color del mosaico mensual (swir2, nir, red), como en 02_samples_fromMosaic.js
+// Falso color del mosaico mensual (swir2, nir, red), como en 03_samples_fromMosaic.js
 var visFalseColor = {bands: ['swir2', 'nir', 'red'], min: 3, max: 51, gamma: 1.15};
 
 // Carga en el mapa el mosaico del mes elegido (el exportado si está, y si no el armado al vuelo), el contorno de la región y centra

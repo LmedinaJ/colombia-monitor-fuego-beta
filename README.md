@@ -10,7 +10,8 @@ Textos y comentarios en español; funciones y claves de configuración en inglé
 
 ```
 GEE   gee/01_export_monthly_mosaics.js  → mosaicos mensuales (assets y GCS)
-GEE   gee/02_samples_fromMosaic.js      → CSV de muestras en Drive
+GEE   gee/02_export_context_windows.js → ventanas de 12 y 3 meses y año anterior de un mes (assets y GCS)
+GEE   gee/03_samples_fromMosaic.js      → muestras con las variables (assets y CSV en Drive)
 Colab scripts/run.py                    → escenas diarias L2A en GCS (SINGLE_MOSAICS)
 Colab panel de entrenamiento            → modelo RF (.joblib + .json) en GCS (MODELS)
 Colab classify_scenes / monitor.py      → un GeoTIFF por escena en GCS (RF_DAILY)
@@ -25,7 +26,7 @@ Colab ingest_to_gee / monitor.py        → una imagen de GEE por escena (colecc
 2. Abre `notebooks/FuegoMonitor_RF.ipynb` en Colab (desde GitHub: Archivo → Abrir cuaderno → GitHub, o súbelo).
 3. Sección 1: la celda clona el repo en `/content/s2_gcs_pipeline` (la siguiente vez hace `pull`). Si el repo cambió y ya habías importado el código, reinicia el entorno.
 4. Sección 3: autoriza Drive y Google Cloud cuando lo pida. Hace falta acceso de lectura a `gs://mapbiomas-fire` y, para guardar modelos y resultados, de escritura.
-5. Necesitas en Drive `FuegoMonitor/samples_gee_deltas/` con los `samples_minnbr_*.csv` que exporta `gee/02_samples_fromMosaic.js` (los datos no están en el repo).
+5. Necesitas en Drive `FuegoMonitor/samples_gee_deltas/` con los `samples_minnbr_*.csv` que exporta `gee/03_samples_fromMosaic.js` (los datos no están en el repo).
 6. Corre las secciones en orden. La 2 (descarga) y la 8 (GEE) son opcionales y vienen apagadas (`# %run ...`, `DRY_RUN = True`). Para crear imágenes en GEE hace falta autenticar Earth Engine y permiso de escritura en el proyecto `mapbiomas-colombia`.
 
 El ZIP (`uv run python package.py`) ya no es necesario para el notebook; sirve solo para llevar el código a un equipo sin acceso a GitHub.
@@ -49,7 +50,8 @@ El ZIP (`uv run python package.py`) ya no es necesario para el notebook; sirve s
 | Script | Qué hace |
 |---|---|
 | `01_export_monthly_mosaics.js` | Exporta mosaicos mensuales con la misma lógica de M1 (`S2_SR_HARMONIZED` + Cloud Score+ ≥ 0,40, `qualityMosaic('nbr')`, lista de escenas excluidas). Panel con años, meses, bandas y destino (asset de GEE y/o GCS `CHUNKS`). Bandas: `blue green red nir swir1 swir2 dayOfYear` (byte ×0,01) más `NBR2_min`, `AWEInsh_min`, `BAI_max` (int16 con escala; mínimo/máximo entre todas las escenas del mes, que el mosaico no guarda). Tareas `MONITOR_ASSET_*` / `MONITOR_GCS_*`. |
-| `02_samples_fromMosaic.js` | Visor y exportador de muestras. Elige una tabla de muestras (`LIBRARY_SAMPLES`, p. ej. `r03_..._2025_04`), arma el mosaico del mes y exporta un CSV a Drive (`FuegoMonitor`) con los valores de las bandas por píxel. `BAND_SET`: `v3` (actual: bandas del mosaico mensual + ventanas `*_12m_pre` y `*_3m_pre` como mediana de los 12/3 mosaicos mensuales previos + `NBR_min_anterior` y `NDVI_mediana_anterior` (mínimo del NBR y mediana del NDVI de los 12 mosaicos del año calendario anterior) + `NBR2_min`, `AWEInsh_min`, `BAI_max`), `v2`, `legacy`. `MOSAIC_SOURCE`: `scenes` (calcula los mosaicos al vuelo como M1) o `assets`. `SCALE` (10 o 20 m) queda en la columna `scale_m`. |
+| `02_export_context_windows.js` | Para el mes que se elija calcula, con los mosaicos mensuales ya exportados, las ventanas de contexto: `NDVI_12m_pre`, `NBR_12m_pre`, `MIRBI_12m_pre` (mediana de los 12 meses anteriores), `MIRBI_3m_pre`, `NBR_3m_pre` (mediana de los 3 últimos) y `NBR_min_anterior`, `NDVI_mediana_anterior` (año calendario anterior). Exporta una imagen por variable y mes en int16 con factor de escala, a assets (`MONTHLY/MINNBR_WINDOWS/<variable>`) y a GCS (`MONTHLY/MINNBR_WINDOWS/<AAAA_MM>/CHUNKS`). Así la clasificación lee siete bandas ya hechas en vez de recalcularlas con 24 mosaicos. |
+| `03_samples_fromMosaic.js` | Visor y exportador de muestras. Elige una tabla de muestras (`LIBRARY_SAMPLES`, p. ej. `r03_..._2025_04`), arma el mosaico del mes y exporta un CSV a Drive (`FuegoMonitor`) con los valores de las bandas por píxel. `BAND_SET`: `v3` (actual: bandas del mosaico mensual + ventanas `*_12m_pre` y `*_3m_pre` como mediana de los 12/3 mosaicos mensuales previos + `NBR_min_anterior` y `NDVI_mediana_anterior` (mínimo del NBR y mediana del NDVI de los 12 mosaicos del año calendario anterior) + `NBR2_min`, `AWEInsh_min`, `BAI_max`), `v2`, `legacy`. `MOSAIC_SOURCE`: `scenes` (calcula los mosaicos al vuelo como M1) o `assets`. `SCALE` (10 o 20 m) queda en la columna `scale_m`. |
 
 Los CSV se nombran `samples_minnbr_<id>_<fecha>_r<región>_<área>_<AAAA>_<MM>.csv`. El modelo RF solo puede
 clasificar escenas diarias con variables que una escena da por sí sola (`SCENE_FEATURES`: 6 bandas, NDVI, NBR, NDMI,
@@ -145,10 +147,10 @@ entrenamiento) · `daily_classify.py` (clasificación de escenas) · `rf_export.
 - Verificar con `scripts/verificar_ventanas_colab.py` (se pega en Colab) que las ventanas leídas de los mosaicos mensuales coinciden con las de los CSV, y qué forma de la mediana de 12 meses usa GEE (`VENTANAS_MEDIANA`: `estandar`, `inferior` o `superior`; las tres son medianas y solo difieren con 12 meses, que tienen dos valores en el medio). Sin verificar.
 - Leer los 12 mosaicos mensuales es lo más lento de la clasificación (60 COG por franja): probar con una región pequeña y `LIMITE = 3`.
 - Medir el efecto de enmascarar con SCL en lugar de Cloud Score+ (cuaderno `FuegoMonitor_RF_comparacion.ipynb`).
-- `NBR_min_anterior` y `NDVI_mediana_anterior`: implementadas desde los mosaicos mensuales del año calendario anterior (enero a diciembre de año−1, para cualquier mes del año). Falta re-exportar las muestras con `02_samples_fromMosaic.js` (v4) y verificarlas con `scripts/verificar_ventanas_colab.py`. Con ellas el diario lee 12 mosaicos más por franja.
+- `NBR_min_anterior` y `NDVI_mediana_anterior`: implementadas desde los mosaicos mensuales del año calendario anterior (enero a diciembre de año−1, para cualquier mes del año). Falta re-exportar las muestras con `03_samples_fromMosaic.js` (v4) y verificarlas con `scripts/verificar_ventanas_colab.py`. Con ellas el diario lee 12 mosaicos más por franja.
 - Extender M2 para ensamblar los `CHUNKS` de las 3 bandas nuevas (`NBR2_min`, `AWEInsh_min`, `BAI_max`); `mosaic_catalogue` espera 7 bandas.
 - Revisar o reexportar el mosaico `2026-11` (la mitad de tamaño, posiblemente incompleto) y limpiar sobrantes en GCS (`CHUNKS` en 2025_12 y 2026_10, `_month_tiles` en 2024_01 y 2024_03).
-- Probar `01_export_monthly_mosaics.js` y la versión al vuelo de `02_samples_fromMosaic.js` en el Code Editor (tiempos, `require` de la lista de exclusión, nombres de tareas).
+- Probar `01_export_monthly_mosaics.js` y la versión al vuelo de `03_samples_fromMosaic.js` en el Code Editor (tiempos, `require` de la lista de exclusión, nombres de tareas).
 - Escanear otros meses con `verificar_truncado_colab.py` para saber qué escenas tienen el offset del manifiesto mal, y reclasificar lo ya guardado en `RF_DAILY` que dependa de ellas. Los mosaicos de tile de `scripts/mosaic.py` usan la calibración del manifiesto sin corregir.
 
 ## Ejecutar y probar

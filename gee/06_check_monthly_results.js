@@ -38,7 +38,7 @@ var REGION_NAME_FIELD = 'region_nam';
 var ALL_REGIONS = 'all';      // valor de la opción «Todas las regiones»
 var ALL_TAGS = '__all__';     // valor de la opción «Todas» en el menú de clasificación
 
-// Mosaico GEE: igual que en 02_samples_fromMosaic.js
+// Mosaico GEE: igual que en 03_samples_fromMosaic.js
 var QA_BAND = 'cs';
 var DEFAULT_THRESHOLD = 0.40;
 var s2 = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED');

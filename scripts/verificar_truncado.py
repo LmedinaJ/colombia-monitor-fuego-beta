@@ -28,7 +28,7 @@ QUALITY = {"green": "green_qualityNBR", "red": "red_qualityNBR", "nir": "nir_qua
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", default=str(HERE / "config" / "config.toml"))
-    parser.add_argument("--csv", required=True, help="CSV de muestras v3 exportado por 02_samples_fromMosaic.js")
+    parser.add_argument("--csv", required=True, help="CSV de muestras v3 exportado por 03_samples_fromMosaic.js")
     parser.add_argument("--puntos", type=int, default=200, help="cuántos puntos del CSV revisar")
     parser.add_argument("--semilla", type=int, default=0, help="semilla para elegir los puntos")
     parser.add_argument("--metodo", default="MINNBR", help="carpeta del mosaico mensual (MINNBR o MEDIAN)")
@@ -63,7 +63,7 @@ def main(argv=None):
     table = pd.read_csv(args.csv)
     missing = [c for c in (*QUALITY.values(), "lon", "lat", "period_key") if c not in table]
     if missing:
-        raise SystemExit(f"El CSV no tiene las columnas {missing}. Usa un CSV v3 de 02_samples_fromMosaic.js.")
+        raise SystemExit(f"El CSV no tiene las columnas {missing}. Usa un CSV v3 de 03_samples_fromMosaic.js.")
     period = str(table["period_key"].iloc[0])
     month = period.replace("_", "-")
     table = table[(table[list(QUALITY.values())] != SENTINEL).all(axis=1)]

@@ -1,6 +1,6 @@
 // =================================================================
 // MAPBIOMAS COLOMBIA – FUEGO | Entrenar un Random Forest por región en GEE
-// Toma las muestras con valores de banda que exportó 02_samples_fromMosaic.js (SAMPLES_DELTAS), junta todos los meses y sets
+// Toma las muestras con valores de banda que exportó 03_samples_fromMosaic.js (SAMPLES_DELTAS), junta todos los meses y sets
 // de cada región, valida con bloques espaciales y exporta el modelo entrenado (y una tabla con sus datos) a RF_MODELS.
 //
 // Un modelo por región: si la región 1 tiene los meses 2, 4 y 8, se entrena un solo modelo con los tres.

@@ -12,12 +12,12 @@ from .units import DEFAULT_PIXEL_M
 BANDS = ("blue", "green", "red", "nir", "swir1", "swir2")
 FEATURES = BANDS + ("ndvi", "nbr")
 SCENE_FEATURES = FEATURES + ("ndmi", "nbr2", "awei", "bai", "mirbi")   # lo que da una escena, a partir de sus seis bandas
-# Columnas de las tablas v2 y v3 de 02_samples_fromMosaic.js -> la variable de una escena que es lo mismo
+# Columnas de las tablas v2 y v3 de 03_samples_fromMosaic.js -> la variable de una escena que es lo mismo
 BAND_ALIASES = {"red_qualityNBR": "red", "nir_qualityNBR": "nir", "swir1_qualityNBR": "swir1",
                 "swir2_qualityNBR": "swir2", "green_qualityNBR": "green"}
 INDEX_ALIASES = {"NDMI_qualityNBR": "ndmi", "NBR_min": "nbr"}   # se calculan con las bandas, así que solo se renombran si están
 _BANDS_V3 = ("green", "red", "nir", "swir1", "swir2")             # el CSV v3 no trae blue
-_PRESETS = {   # conjuntos de la tabla v2 de 02_samples_fromMosaic.js que ofrece el panel
+_PRESETS = {   # conjuntos de la tabla v2 de 03_samples_fromMosaic.js que ofrece el panel
     "Las 6": ("red_qualityNBR", "nir_qualityNBR", "swir1_qualityNBR", "swir2_qualityNBR",
               "NDVI_mediana_anterior", "NBR_min_anterior"),
     "Las 13": ("nir_qualityNBR", "NBR_min_anterior", "NDMI_qualityNBR", "green_qualityNBR", "NBR_min", "NBR2_min",
@@ -98,7 +98,7 @@ def _bands_in(columns) -> tuple:
     return _BANDS_V3 if all(band in columns for band in _BANDS_V3) else ()
 
 
-SENTINEL = -9999     # valor que 02_samples_fromMosaic.js escribe donde un mes no tiene píxel despejado
+SENTINEL = -9999     # valor que 03_samples_fromMosaic.js escribe donde un mes no tiene píxel despejado
 MISSING = -999.0     # en qué se convierten los valores faltantes de rezago / delta en la matriz del modelo
 
 
@@ -214,7 +214,7 @@ def _needed_columns(features) -> list[str]:
 
 
 def load_training(paths, lags=(), features=None):
-    """Una tabla a partir de los CSV de muestras exportados por 02_samples_fromMosaic.js. El -9999 de los píxeles enmascarados pasa a NaN.
+    """Una tabla a partir de los CSV de muestras exportados por 03_samples_fromMosaic.js. El -9999 de los píxeles enmascarados pasa a NaN.
     Las filas sin las seis bandas del mes de la muestra se descartan cuando las variables las necesitan (features None las
     necesita). Con rezagos, cada archivo debe tener las bandas de esos rezagos, y con features cada archivo debe tener sus
     columnas, así que un archivo exportado sin ellas es un error y no una columna de valores faltantes."""

@@ -1,4 +1,4 @@
-"""Los CSV de muestras exportados por 02_samples_fromMosaic.js: convención de nombres, listado, conjuntos y etiquetas."""
+"""Los CSV de muestras exportados por 03_samples_fromMosaic.js: convención de nombres, listado, conjuntos y etiquetas."""
 from __future__ import annotations
 
 import re

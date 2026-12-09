@@ -1,7 +1,7 @@
 """Qué muestras hay (en Drive o en GEE), por región y mes, para decidir con cuáles se entrena cada región.
 
 drive_inventory lee los CSV de la carpeta de Drive (nombres y también su contenido: filas, fuego, y cuántas filas quedaron sin dato en
-las ventanas, que es lo que pasa cuando faltan mosaicos mensuales). gee_inventory lista los assets que exporta 02_samples_fromMosaic.js
+las ventanas, que es lo que pasa cuando faltan mosaicos mensuales). gee_inventory lista los assets que exporta 03_samples_fromMosaic.js
 a LIBRARY_SAMPLES/SAMPLES_DELTAS. por_region resume cualquiera de las dos tablas.
 """
 from __future__ import annotations

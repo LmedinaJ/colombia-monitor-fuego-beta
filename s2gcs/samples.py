@@ -48,7 +48,7 @@ def list_samples(client, root: str = SAMPLES_ROOT) -> list[dict]:
 
 
 def gee_csv_path(folder, row: dict) -> str:
-    """Ruta del CSV con los valores de banda de GEE de una muestra, como lo exporta 02_samples_fromMosaic.js. El nombre del archivo
+    """Ruta del CSV con los valores de banda de GEE de una muestra, como lo exporta 03_samples_fromMosaic.js. El nombre del archivo
     lleva el id de la muestra y la fecha de las geometrías (samples_minnbr_0004_20261130_r01_...); los archivos antiguos solo tienen
     el id o nada, así que el nombre antiguo es la alternativa cuando no hay ninguno con el id."""
     from pathlib import Path
@@ -212,7 +212,7 @@ class SamplesBrowser:
         return self.require()["uri"]
 
     def gee_csv(self, folder) -> str:
-        """Ruta del CSV con los valores de GEE de esta muestra, como lo exporta 02_samples_fromMosaic.js."""
+        """Ruta del CSV con los valores de GEE de esta muestra, como lo exporta 03_samples_fromMosaic.js."""
         return gee_csv_path(folder, self.require())
 
     def show(self):
