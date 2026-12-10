@@ -1,0 +1,45 @@
+{
+ "Amazonia": {
+  "1": "Colombia_r01_Arco_Macarena_Caguan",
+  "2": "Colombia_r02_Arco_Guaviare",
+  "3": "Colombia_r03_Arco_Caqueta_Putumayo",
+  "4": "Colombia_r04_Amazonia_Chiribiquete_y_Apaporis",
+  "5": "Colombia_r05_Amazonia_Medio_Caqueta_y_Putumayo",
+  "6": "Colombia_r06_Amazonia_sur_Trapecio_amazonico",
+  "7": "Colombia_r07_Amazonia_oriental_Vaupes",
+  "8": "Colombia_r08_Amazonia_nororiental_Guainia",
+  "9": "Colombia_r09_Transicion_Amazonia_Orinoquia"
+ },
+ "Orinoquia": {
+  "10": "Colombia_r10_Piedemonte_Meta_Macarena",
+  "11": "Colombia_r11_Piedemonte_Casanare_Arauca",
+  "12": "Colombia_r12_Altillanura_Meta_Vichada",
+  "13": "Colombia_r13_Sabanas_inundables_Casanare_Arauca",
+  "14": "Colombia_r14_Sabanas_Vichada_oriental"
+ },
+ "Andes": {
+  "15": "Colombia_r15_Andes_sur_Macizo_y_Narino",
+  "16": "Colombia_r16_Cordillera_Oriental_centro_sur",
+  "17": "Colombia_r17_Cordillera_Oriental_norte_Santanderes",
+  "18": "Colombia_r18_Cordillera_Oriental_Boyaca_Santander",
+  "19": "Colombia_r19_Cordillera_Central",
+  "20": "Colombia_r20_Cordillera_Occidental",
+  "21": "Colombia_r21_Paramos",
+  "31": "Colombia_r31_Sierra_Nevada_de_Santa_Marta"
+ },
+ "Valles_Andinos": {
+  "22": "Colombia_r22_Alto_Magdalena",
+  "23": "Colombia_r23_Magdalena_Medio",
+  "24": "Colombia_r24_Valle_del_Cauca"
+ },
+ "Pacifico": {
+  "25": "Colombia_r25_Pacifico_norte_Choco",
+  "26": "Colombia_r26_Pacifico_sur_Narino_Cauca_y_Valle"
+ },
+ "Caribe": {
+  "27": "Colombia_r27_Darien_Uraba_y_Sinu",
+  "28": "Colombia_r28_Depresion_Momposina_y_cienagas",
+  "29": "Colombia_r29_Llanuras_del_Caribe",
+  "30": "Colombia_r30_Guajira"
+ }
+}
