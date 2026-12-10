@@ -1,0 +1,62 @@
+{
+ "Orinoquia": {
+  "umbral": 0.66,
+  "f1": 0.8911,
+  "perdido": 0.0961,
+  "marcado": 0.0006,
+  "precision": 0.8949,
+  "f1_con_0_5": 0.8853,
+  "meses": 12,
+  "medido_con": "variables _mos (ajuste_bioma.py, 6-dic-2026), todo el no fuego, raíz"
+ },
+ "Amazonia": {
+  "umbral": 0.65,
+  "f1": 0.8234,
+  "perdido": 0.0823,
+  "marcado": 0.003,
+  "precision": 0.8423,
+  "f1_con_0_5": 0.8095,
+  "meses": 9,
+  "medido_con": "variables _mos (ajuste_bioma.py, 6-dic-2026), todo el no fuego, raíz"
+ },
+ "Pacifico": {
+  "umbral": 0.85,
+  "f1": 0.4346,
+  "perdido": 0.4659,
+  "marcado": 0.0002,
+  "precision": 0.511,
+  "f1_con_0_5": 0.2753,
+  "meses": 8,
+  "medido_con": "variables _mos (ajuste_bioma.py, 6-dic-2026), todo el no fuego, raíz"
+ },
+ "Valles_Andinos": {
+  "umbral": 0.7,
+  "f1": 0.6357,
+  "perdido": 0.366,
+  "marcado": 0.0002,
+  "precision": 0.7411,
+  "f1_con_0_5": 0.6128,
+  "meses": 14,
+  "medido_con": "variables _mos (ajuste_bioma.py, 6-dic-2026), todo el no fuego, raíz"
+ },
+ "Caribe": {
+  "umbral": 0.46,
+  "f1": 0.5964,
+  "perdido": 0.4516,
+  "marcado": 0.0001,
+  "precision": 0.8084,
+  "f1_con_0_5": 0.5939,
+  "meses": 15,
+  "medido_con": "variables _mos (ajuste_bioma.py, 6-dic-2026), todo el no fuego, raíz"
+ },
+ "Andes": {
+  "umbral": 0.93,
+  "f1": 0.5611,
+  "perdido": 0.4442,
+  "marcado": 0.0,
+  "precision": 0.6882,
+  "f1_con_0_5": 0.2961,
+  "meses": 24,
+  "medido_con": "variables _mos (ajuste_bioma.py, 6-dic-2026), todo el no fuego, raíz"
+ }
+}

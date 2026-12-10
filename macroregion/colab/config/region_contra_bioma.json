@@ -1,0 +1,198 @@
+{
+ "Orinoquia": [
+  {
+   "region": "r11",
+   "meses": 6,
+   "f1_bioma": 0.8859,
+   "f1_region": 0.8893,
+   "region_menos_bioma": 0.0034,
+   "ee": 0.0067
+  },
+  {
+   "region": "r13",
+   "meses": 6,
+   "f1_bioma": 0.9615,
+   "f1_region": 0.9559,
+   "region_menos_bioma": -0.0056,
+   "ee": 0.0136
+  },
+  {
+   "region": "r14",
+   "meses": 6,
+   "f1_bioma": 0.875,
+   "f1_region": 0.8792,
+   "region_menos_bioma": 0.0042,
+   "ee": 0.0138
+  }
+ ],
+ "Amazonia": [
+  {
+   "region": "r01",
+   "meses": 4,
+   "f1_bioma": 0.9815,
+   "f1_region": 0.9834,
+   "region_menos_bioma": 0.0019,
+   "ee": 0.0038
+  },
+  {
+   "region": "r03",
+   "meses": 5,
+   "f1_bioma": 0.9942,
+   "f1_region": 0.9977,
+   "region_menos_bioma": 0.0035,
+   "ee": 0.0037
+  },
+  {
+   "region": "r06",
+   "meses": 6,
+   "f1_bioma": 0.8688,
+   "f1_region": 0.9175,
+   "region_menos_bioma": 0.0487,
+   "ee": 0.0605
+  },
+  {
+   "region": "r09",
+   "meses": 6,
+   "f1_bioma": 0.959,
+   "f1_region": 0.9504,
+   "region_menos_bioma": -0.0086,
+   "ee": 0.005
+  }
+ ],
+ "Pacifico": [
+  {
+   "region": "r25",
+   "meses": 6,
+   "f1_bioma": 0.4144,
+   "f1_region": 0.3494,
+   "region_menos_bioma": -0.065,
+   "ee": 0.0735
+  },
+  {
+   "region": "r26",
+   "meses": 6,
+   "f1_bioma": 0.3769,
+   "f1_region": 0.4246,
+   "region_menos_bioma": 0.0477,
+   "ee": 0.0706
+  }
+ ],
+ "Valles_Andinos": [
+  {
+   "region": "r22",
+   "meses": 5,
+   "f1_bioma": 0.7522,
+   "f1_region": 0.73,
+   "region_menos_bioma": -0.0222,
+   "ee": 0.0271
+  },
+  {
+   "region": "r23",
+   "meses": 6,
+   "f1_bioma": 0.7388,
+   "f1_region": 0.6463,
+   "region_menos_bioma": -0.0925,
+   "ee": 0.0701
+  },
+  {
+   "region": "r24",
+   "meses": 6,
+   "f1_bioma": 0.6061,
+   "f1_region": 0.5846,
+   "region_menos_bioma": -0.0216,
+   "ee": 0.0234
+  }
+ ],
+ "Caribe": [
+  {
+   "region": "r27",
+   "meses": 6,
+   "f1_bioma": 0.5783,
+   "f1_region": 0.5307,
+   "region_menos_bioma": -0.0476,
+   "ee": 0.0738
+  },
+  {
+   "region": "r28",
+   "meses": 6,
+   "f1_bioma": 0.6085,
+   "f1_region": 0.5622,
+   "region_menos_bioma": -0.0463,
+   "ee": 0.0329
+  },
+  {
+   "region": "r29",
+   "meses": 6,
+   "f1_bioma": 0.7697,
+   "f1_region": 0.72,
+   "region_menos_bioma": -0.0497,
+   "ee": 0.026
+  },
+  {
+   "region": "r30",
+   "meses": 6,
+   "f1_bioma": 0.7841,
+   "f1_region": 0.7398,
+   "region_menos_bioma": -0.0443,
+   "ee": 0.042
+  }
+ ],
+ "Andes": [
+  {
+   "region": "r15",
+   "meses": 6,
+   "f1_bioma": 0.6674,
+   "f1_region": 0.6203,
+   "region_menos_bioma": -0.0471,
+   "ee": 0.0576
+  },
+  {
+   "region": "r16",
+   "meses": 6,
+   "f1_bioma": 0.7928,
+   "f1_region": 0.8837,
+   "region_menos_bioma": 0.0909,
+   "ee": 0.0411
+  },
+  {
+   "region": "r17",
+   "meses": 6,
+   "f1_bioma": 0.5771,
+   "f1_region": 0.5948,
+   "region_menos_bioma": 0.0177,
+   "ee": 0.0202
+  },
+  {
+   "region": "r18",
+   "meses": 6,
+   "f1_bioma": 0.6232,
+   "f1_region": 0.6584,
+   "region_menos_bioma": 0.0352,
+   "ee": 0.0617
+  },
+  {
+   "region": "r19",
+   "meses": 6,
+   "f1_bioma": 0.7712,
+   "f1_region": 0.7605,
+   "region_menos_bioma": -0.0107,
+   "ee": 0.0326
+  },
+  {
+   "region": "r20",
+   "meses": 6,
+   "f1_bioma": 0.345,
+   "f1_region": 0.5113,
+   "region_menos_bioma": 0.1663,
+   "ee": 0.0711
+  },
+  {
+   "region": "r21",
+   "meses": 3,
+   "f1_bioma": 0.2394,
+   "f1_region": 0.0463,
+   "region_menos_bioma": -0.1931,
+   "ee": 0.1705
+  }
+ ]
+}
