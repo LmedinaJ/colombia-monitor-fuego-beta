@@ -10,8 +10,9 @@ y aplicar un clasificador de fuego por macroregión (regiones de un mismo bioma)
   F1 / fuego perdido y control del umbral.
 - **Guardar** el modelo y su json (variables, tablas, umbral, curva) en `MODELS/`.
 - **Clasificar un mes** con un modelo guardado, por tiles, y subirlo a `RF_MONTHLY/rf_macroregion_monthly` en GEE.
-- **Ver el resultado** en el Code Editor con `gee/visor_macroregion.js`: el mosaico del mes en color verdadero (y en
-  falso color) con el fuego en rojo encima, recortado a la región.
+- **Ver el resultado** en el Code Editor con `gee/visor_macroregion.js`: eliges mes y región (o todas las del mes) y
+  carga el mosaico en color verdadero con el fuego en rojo encima, más el falso color, el mes anterior, el fuego por
+  día de observación, la probabilidad y los focos VIIRS; hectáreas por región, comparación con VIIRS y clic en un píxel.
 
 ## Uso
 
