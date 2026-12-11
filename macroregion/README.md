@@ -9,8 +9,9 @@ y aplicar un clasificador de fuego por macroregión (regiones de un mismo bioma)
 - **Entrenar y elegir umbral**: un bosque por grupo de meses (validación en meses que el bosque no vio), curva de
   F1 / fuego perdido y control del umbral.
 - **Guardar** el modelo y su json (variables, tablas, umbral, curva) en `MODELS/`.
-- **Clasificar un mes** con un modelo guardado, por tiles, y subirlo a `RF_MONTHLY/rf_macroregion_monthly` en GEE para
-  el visor 06.
+- **Clasificar un mes** con un modelo guardado, por tiles, y subirlo a `RF_MONTHLY/rf_macroregion_monthly` en GEE.
+- **Ver el resultado** en el Code Editor con `gee/visor_macroregion.js`: el mosaico del mes en color verdadero (y en
+  falso color) con el fuego en rojo encima, recortado a la región.
 
 ## Uso
 
@@ -28,6 +29,7 @@ rehacer el cuaderno: `python herramientas/armar_notebook.py https://github.com/L
 - `colab/M_3_clasificar.py`: clasificación por tiles y subida a GEE.
 - `colab/nucleo/`: variables (`variables.py`), COG del bucket (`cog.py`), mín./máx. de GEE (`minmax_gee.py`), random forest (`rf.py`).
 - `colab/config/`: JSON con biomas, recomendaciones y prevalencias por bioma, versiones y escenas excluidas.
+- `gee/visor_macroregion.js`: visor de `rf_macroregion_monthly` para el Code Editor.
 - `herramientas/`: `armar_notebook.py` y utilidades.
 - `tests/`: pruebas.
 
