@@ -130,6 +130,23 @@ def test_clasificar_region_retoma(almacen, cog_falso, monkeypatch):
     assert llamadas == [(179, 282)] and r2["objetos"] == r["objetos"] and r2["ha"] == r["ha"]
 
 
+def test_clasificar_region_procesa_tiles_a_la_vez(almacen, cog_falso, monkeypatch):
+    # Cada tile espera ~18 s a GEE con el CPU quieto: en serie, r14 (2.201 tiles) iba a ~7 h. La barrera solo deja
+    # pasar a dos tiles que están en vuelo al mismo tiempo; en serie se vence y lanza BrokenBarrierError.
+    import threading
+    barrera = threading.Barrier(2, timeout=10)
+
+    def tile(*a, **k):
+        barrera.wait()
+        return np.zeros((3, 512, 512), np.int16)
+
+    monkeypatch.setattr(m3, "clasificar_tile", tile)
+    geom = _caja_tile(179, 282).union(_caja_tile(179, 283))
+    r = m3.clasificar_region(_Modelo(), {"modelo": "rf_macro_Andes_20261210-v1"}, 0.85, 19, geom, "2025_10",
+                             extremos=_extremos_falsos, hilos=4, aviso=lambda *_: None, firma="1")
+    assert len(r["objetos"]) == 2 and r["ha"] == 0
+
+
 class _EE:
     """Lo que usa subir() de ee.data, de mentira: la colección no existe y la ingesta termina bien."""
     class EEException(Exception):

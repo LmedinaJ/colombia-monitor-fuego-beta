@@ -1,3 +1,4 @@
+import types
 import numpy as np
 import pytest
 
@@ -98,3 +99,13 @@ def test_los_codigos_http_se_comparan_como_numero_entero(monkeypatch):
         return "ok"
 
     assert mg._con_reintentos(http503) == "ok" and len(m) == 2
+
+
+def test_plazo_de_gee_se_pone_una_vez(monkeypatch):
+    # Sin plazo, un pedido a GEE que no responde deja la extracción colgada para siempre (pasó el 10-dic en r11).
+    puestos = []
+    falso = types.SimpleNamespace(data=types.SimpleNamespace(setDeadline=puestos.append))
+    monkeypatch.setattr(mg, "_plazo_puesto", False)
+    mg._poner_plazo(falso)
+    mg._poner_plazo(falso)
+    assert puestos == [mg.PLAZO_MS]

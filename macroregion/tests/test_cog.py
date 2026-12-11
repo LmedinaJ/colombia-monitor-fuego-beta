@@ -80,3 +80,18 @@ def test_recientes_solo_los_pedidos_y_recién_subidos(monkeypatch):
 def test_disponibles_son_los_mes_banda_del_bucket(monkeypatch):
     _blobs(monkeypatch)
     assert cog.disponibles() == {("2026_04", "red"), ("2026_04", "nir"), ("2026_03", "red")}
+
+
+def test_ventana_avisa_si_el_cog_cambio_durante_la_lectura():
+    # La lectura fija la generación del COG (get_blob): si lo reemplazan, GCS responde 404 y los offsets del
+    # encabezado ya no valen. Sale cog.Cambio para que M_1 salte solo esa tabla.
+    c = object.__new__(cog.Cog)
+    c.bytes_leidos = 0
+    c.p0 = types.SimpleNamespace(tilelength=512, tilewidth=512, imagewidth=512, dtype="uint8",
+                                 dataoffsets=[0], databytecounts=[10])
+
+    def leer_rango(off, n):
+        raise NotFound("generation vieja")
+    c.f = types.SimpleNamespace(leer_rango=leer_rango, blob=types.SimpleNamespace(name="nir_2025_09_cog.tif"))
+    with pytest.raises(cog.Cambio, match="nir_2025_09_cog.tif cambió"):
+        c.ventana(0, 0, 512, 512)
