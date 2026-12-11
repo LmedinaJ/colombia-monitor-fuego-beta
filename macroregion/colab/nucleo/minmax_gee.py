@@ -8,6 +8,7 @@ mismo es una comprobación y no una esperanza.
 """
 import json
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -28,6 +29,13 @@ _CODIGO = re.compile(r"\b(429|500|503)\b")
 # Lo que se arregla partiendo el bloque, no esperando: memoria y también el tiempo (un tile pesado que se pasa del
 # plazo se pasa igual en el reintento; en cuartos sí cabe).
 PARTIR = ("memory", "timed out", "deadline")
+# Plazo de cada pedido. Sin él (el valor por defecto de la librería es 0 = sin límite) un pedido que GEE nunca contesta
+# deja la extracción colgada para siempre: pasó el 10-dic en r11. Con plazo, el vencimiento llega como TimeoutError y
+# la propia librería lo reintenta (hasta 5 veces) por una conexión nueva. 5 min es el límite que GEE se da a sí mismo
+# en los pedidos interactivos: nunca cortamos un pedido que GEE iba a terminar.
+PLAZO_MS = 300_000
+_plazo = threading.Lock()
+_plazo_puesto = False
 
 
 def grilla(f0, c0, alto, ancho):
@@ -91,8 +99,18 @@ def _con_reintentos(pedido):
             time.sleep(espera)
 
 
+def _poner_plazo(ee):
+    """Una sola vez por proceso: setDeadline reconstruye el cliente de GEE, y los 16 hilos piden a la vez."""
+    global _plazo_puesto
+    with _plazo:
+        if not _plazo_puesto:
+            ee.data.setDeadline(PLAZO_MS)
+            _plazo_puesto = True
+
+
 def _pedidor(mes):
     import ee
+    _poner_plazo(ee)
     excluidas = excluidas_del_mes(cargar_excluidas(), mes)
 
     def pedir(f0, c0, alto, ancho):
