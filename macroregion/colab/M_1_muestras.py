@@ -109,6 +109,10 @@ def rasterizar(formas, tr, tc):
     return ids.reshape(-1), (bajo[0] & bajo[1]).reshape(-1)
 
 
+class Cambiando(RuntimeError):
+    """Un COG que pide la tabla se subió hace menos de 2 h: lo están reemplazando. preparar() salta la tabla."""
+
+
 def _faltan_mosaicos(disp, mes):
     """Claves (mes, banda) que pide `mes` y no están en `disp` (lo que lista cog.disponibles())."""
     return [k for k in va.claves(mes) if k not in disp]
@@ -127,7 +131,7 @@ def extraer_tabla(tabla, region, generation, hilos=16, extremos=None, disp=None)
         raise RuntimeError(f"Faltan mosaicos en el bucket para {tabla}: {falta[:5]}.")
     rec = cog.recientes(claves)
     if rec:
-        raise RuntimeError(f"El bucket está cambiando en {mes} ({rec[0]} y {len(rec) - 1} más subidos en las últimas "
+        raise Cambiando(f"El bucket está cambiando en {mes} ({rec[0]} y {len(rec) - 1} más subidos en las últimas "
                            "2 h): vuelve a correr la celda cuando terminen.")
     with ThreadPoolExecutor(hilos) as ex:
         cogs = dict(zip(claves, ex.map(lambda k: cog.Cog(*k), claves)))
@@ -288,10 +292,21 @@ def preparar(hilos=16, extremos=None):
             print(f"  {t}: faltan {len(ks)} COG, p. ej. {ks[:5]}")
         raise RuntimeError(f"faltan mosaicos en el bucket: {len(sin)} tablas no se pueden extraer (arriba, cuáles). "
                            "No se extrajo nada.")
+    saltadas = []
     for k, f in enumerate(falta.itertuples(), 1):
         t0 = time.perf_counter()
-        with m0.paso("extraer", tabla=f.tabla):
-            n = extraer_tabla(f.tabla, f.region, f.generation, hilos, extremos, disp)
+        try:
+            with m0.paso("extraer", tabla=f.tabla):
+                n = extraer_tabla(f.tabla, f.region, f.generation, hilos, extremos, disp)
+        except Cambiando as e:
+            # Desde el 3-dic los mosaicos se resuben mes por mes (~10 h cada mes): esperar a que pase uno no debe
+            # frenar las tablas que no lo leen. La saltada se retoma al volver a correr la celda.
+            saltadas.append(f.tabla)
+            print(f"  {k}/{len(falta)} {f.tabla}: saltada. {e}")
+            continue
         print(f"  {k}/{len(falta)} {f.tabla}: {n:,} px, {(time.perf_counter() - t0) / 60:.1f} min")
+    if saltadas:      # sin marcar las tablas como listas: entrenar con menos tablas de las elegidas sería silencioso
+        raise RuntimeError(f"{len(saltadas)} tablas saltadas porque están subiendo sus mosaicos (arriba, cuáles): "
+                           "vuelve a correr esta celda en unas horas y sigue con ellas.")
     m0.ESTADO["tablas"] = sel
     print("Muestras listas. Sigue con la celda de hiperparámetros.")
