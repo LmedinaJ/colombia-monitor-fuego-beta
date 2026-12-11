@@ -109,10 +109,6 @@ def rasterizar(formas, tr, tc):
     return ids.reshape(-1), (bajo[0] & bajo[1]).reshape(-1)
 
 
-class Cambiando(RuntimeError):
-    """Un COG que pide la tabla se subió hace menos de 2 h: lo están reemplazando. preparar() salta la tabla."""
-
-
 def _faltan_mosaicos(disp, mes):
     """Claves (mes, banda) que pide `mes` y no están en `disp` (lo que lista cog.disponibles())."""
     return [k for k in va.claves(mes) if k not in disp]
@@ -129,10 +125,6 @@ def extraer_tabla(tabla, region, generation, hilos=16, extremos=None, disp=None)
     falta = [] if disp is None else _faltan_mosaicos(disp, mes)
     if falta:     # defensivo: preparar() ya lo revisa antes de empezar
         raise RuntimeError(f"Faltan mosaicos en el bucket para {tabla}: {falta[:5]}.")
-    rec = cog.recientes(claves)
-    if rec:
-        raise Cambiando(f"El bucket está cambiando en {mes} ({rec[0]} y {len(rec) - 1} más subidos en las últimas "
-                           "2 h): vuelve a correr la celda cuando terminen.")
     with ThreadPoolExecutor(hilos) as ex:
         cogs = dict(zip(claves, ex.map(lambda k: cog.Cog(*k), claves)))
     clase = np.array([f for _, f in formas], np.int8)
@@ -298,15 +290,18 @@ def preparar(hilos=16, extremos=None):
         try:
             with m0.paso("extraer", tabla=f.tabla):
                 n = extraer_tabla(f.tabla, f.region, f.generation, hilos, extremos, disp)
-        except Cambiando as e:
-            # Desde el 3-dic los mosaicos se resuben mes por mes (~10 h cada mes): esperar a que pase uno no debe
-            # frenar las tablas que no lo leen. La saltada se retoma al volver a correr la celda.
+        except cog.Cambio as e:
+            # Desde el 3-dic los mosaicos se resuben mes por mes (~10 h cada mes) y una tabla lee ~21 meses: frenar por
+            # "subido hace poco" la bloquearía días. Solo se salta si un COG cambia MIENTRAS se lee (cada lectura fija
+            # la generación: el reemplazo da 404, nunca una mezcla callada). La saltada se retoma al volver a correr.
+            # Límite conocido: una tabla que empieza a mitad de la resubida de un mes lee bandas viejas y nuevas de ese
+            # mes. Esta resubida no cambia los valores (r27 2025_10: 281 mil px idénticos); si una futura sí, esperar.
             saltadas.append(f.tabla)
             print(f"  {k}/{len(falta)} {f.tabla}: saltada. {e}")
             continue
         print(f"  {k}/{len(falta)} {f.tabla}: {n:,} px, {(time.perf_counter() - t0) / 60:.1f} min")
     if saltadas:      # sin marcar las tablas como listas: entrenar con menos tablas de las elegidas sería silencioso
-        raise RuntimeError(f"{len(saltadas)} tablas saltadas porque están subiendo sus mosaicos (arriba, cuáles): "
-                           "vuelve a correr esta celda en unas horas y sigue con ellas.")
+        raise RuntimeError(f"{len(saltadas)} tablas saltadas porque un mosaico cambió mientras se leía (arriba, cuáles): "
+                           "vuelve a correr esta celda y sigue con ellas.")
     m0.ESTADO["tablas"] = sel
     print("Muestras listas. Sigue con la celda de hiperparámetros.")

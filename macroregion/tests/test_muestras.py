@@ -197,22 +197,30 @@ def test_preparar_revisa_los_insumos_antes_de_extraer(almacen, cog_falso, monkey
                          disp=set(va.claves("2025_10")) - {("2025_03", "nir")})
 
 
-def test_preparar_salta_la_tabla_cuyo_mes_estan_subiendo(almacen, cog_falso, monkeypatch, capsys):
-    # Desde el 3-dic alguien resube los mosaicos mes por mes (~10 h cada uno). Una tabla que lee el mes en curso se
-    # salta y se retoma al volver a correr; las demás no esperan.
+def test_preparar_salta_la_tabla_cuyo_cog_cambia_durante_la_lectura(almacen, cog_falso, monkeypatch, capsys):
+    # Desde el 3-dic alguien resube los mosaicos mes por mes (~10 h cada uno). Un COG reciente no frena nada; solo si
+    # uno cambia MIENTRAS se lee (la lectura fija la generación y da 404) se salta esa tabla y se retoma al volver a
+    # correr. Las demás no esperan.
     S = cog.S
     x0, y0 = _esquina(179, 282)
-    bloqueada, libre = "samples_0004_colombia_r14_x_2025_10", "samples_0004_colombia_r14_x_2025_06"
-    for t in (bloqueada, libre):
+    cambia, libre = "samples_0004_colombia_r14_x_2025_10", "samples_0004_colombia_r14_x_2025_06"
+    for t in (cambia, libre):
         _csv(t, [(box(x0 + 10 * S, y0 - 10 * S, x0 + 20 * S, y0 - 5 * S), 0)])
     m0.ESTADO["seleccion"] = m1.de_la_zona(m1.tablas(), [14], ["0004"])
     monkeypatch.setattr(cog, "disponibles", lambda: set(va.claves("2025_10")) | set(va.claves("2025_06")))
-    monkeypatch.setattr(cog, "recientes", lambda claves: ["nir_2025_09.tif"] if ("2025_09", "nir") in claves else [])
+    monkeypatch.setattr(cog, "recientes", lambda *a, **k: ["todo recién subido"])     # ya no frena la extracción
+
+    class CambiaEn2025_09(cog_falso):
+        def ventana(self, *a):
+            if (self.mes, self.banda) == ("2025_09", "nir"):
+                raise cog.Cambio("nir_2025_09.tif cambió en el bucket durante la lectura")
+            return super().ventana(*a)
+    monkeypatch.setattr(cog, "Cog", CambiaEn2025_09)
     with pytest.raises(RuntimeError, match="1 tablas saltadas"):
         m1.preparar(hilos=4, extremos=_extremos_falsos)
-    assert bloqueada in capsys.readouterr().out and "tablas" not in m0.ESTADO
-    assert [t for t in (bloqueada, libre) if t in str(m1.biblioteca())] == [libre]
-    monkeypatch.setattr(cog, "recientes", lambda claves: [])
+    assert cambia in capsys.readouterr().out and "tablas" not in m0.ESTADO
+    assert [t for t in (cambia, libre) if t in str(m1.biblioteca())] == [libre]
+    monkeypatch.setattr(cog, "Cog", cog_falso)
     m1.preparar(hilos=4, extremos=_extremos_falsos)
     assert "1 por extraer" in capsys.readouterr().out and len(m0.ESTADO["tablas"]) == 2
 
