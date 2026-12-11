@@ -22,6 +22,10 @@ from .nucleo import variables as va
 # corto LIBRE que escribe el intérprete en el toolkit. Si exporta varias regiones juntas, el toolkit sugiere
 # `multi_N_regiones` y la tabla queda fuera del patrón (sin región).
 PATRON = re.compile(r"^samples_(\d{4})_colombia_r(\d\d)_.*_(\d{4}_\d\d)$")
+# Tiles procesados a la vez = pedidos a GEE en vuelo. Cada tile espera ~18 s a GEE: en serie (hasta el 11-dic) la
+# extracción iba a 5,4 tiles/min con el CPU casi quieto. GEE admite 40 pedidos simultáneos por proyecto; pasado eso
+# responde 429 y minmax_gee reintenta con espera.
+GEE_A_LA_VEZ = 32
 
 
 def tablas():
@@ -131,24 +135,32 @@ def extraer_tabla(tabla, region, generation, hilos=16, extremos=None, disp=None)
     partes, incompletos = [], 0
     tiles, t0 = tiles_de(formas), time.perf_counter()
 
-    for j, (tr, tc) in enumerate(tiles, 1):
+    def un_tile(tile):
+        tr, tc = tile
         ids, choque = rasterizar(formas, tr, tc)
         adentro = (ids > 0) & ~choque
         # (si la caja tocaba el tile pero ningún centro de píxel cae adentro, no hay nada que leer)
-        if adentro.any():
-            with ThreadPoolExecutor(hilos) as ex:
-                leido = dict(zip(cogs, ex.map(lambda k: cogs[k].ventana(tr * T, tc * T, T, T), cogs)))
-            # Misma función que usa el mapa (M_3): sin observación en el mes no se entrena ni se pide nada a GEE.
-            k, x, sin = va.filas_tile(leido, mes, adentro, extremos, tr, tc)
+        if not adentro.any():
+            return None, 0
+        leido = dict(zip(cogs, lector.map(lambda k: cogs[k].ventana(tr * T, tc * T, T, T), cogs)))
+        # Misma función que usa el mapa (M_3): sin observación en el mes no se entrena ni se pide nada a GEE.
+        k, x, sin = va.filas_tile(leido, mes, adentro, extremos, tr, tc)
+        if not len(k):
+            return None, sin
+        pol = ids[k] - 1
+        return pd.concat([pd.DataFrame({"pol": pol.astype(np.int32), "fila": (tr * T + k // T).astype(np.int32),
+                                        "col": (tc * T + k % T).astype(np.int32), "fire": clase[pol]}),
+                          pd.DataFrame(x, columns=va.VARIABLES)], axis=1), sin
+
+    # Dos grupos de hilos: `lector` limita las lecturas al bucket (hilos) y `tiles` los tiles en vuelo, que es lo mismo
+    # que los pedidos a GEE en vuelo (uno por tile). map devuelve en orden: el parquet sale igual que en serie.
+    with ThreadPoolExecutor(hilos) as lector, ThreadPoolExecutor(GEE_A_LA_VEZ) as en_vuelo:
+        for j, (parte, sin) in enumerate(en_vuelo.map(un_tile, tiles), 1):
             incompletos += sin
-            if len(k):
-                pol = ids[k] - 1
-                partes.append(pd.concat([pd.DataFrame({"pol": pol.astype(np.int32),
-                                                       "fila": (tr * T + k // T).astype(np.int32),
-                                                       "col": (tc * T + k % T).astype(np.int32), "fire": clase[pol]}),
-                                         pd.DataFrame(x, columns=va.VARIABLES)], axis=1))
-        if j % 10 == 0 or j == len(tiles):
-            print(f"    {j}/{len(tiles)} tiles, {(time.perf_counter() - t0) / 60:.1f} min")
+            if parte is not None:
+                partes.append(parte)
+            if j % 10 == 0 or j == len(tiles):
+                print(f"    {j}/{len(tiles)} tiles, {(time.perf_counter() - t0) / 60:.1f} min")
     vacia = pd.DataFrame({c: pd.Series(dtype=t) for c, t in
                           [("pol", np.int32), ("fila", np.int32), ("col", np.int32), ("fire", np.int8)]
                           + [(v, np.float32) for v in va.VARIABLES]})

@@ -204,3 +204,33 @@ def test_extraer_tabla_avisa_el_avance(almacen, cog_falso, capsys):
     _csv(tabla, [(box(x0 + 10 * S, y0 - 10 * S, x0 + 20 * S, y0 - 5 * S), 0)])
     m1.extraer_tabla(tabla, 14, 1, hilos=4, extremos=_extremos_falsos)
     assert "1/1 tiles" in capsys.readouterr().out
+
+
+def test_extraer_tabla_con_tiles_en_paralelo_no_mezcla_datos(almacen, cog_falso):
+    # Varios tiles en vuelo a la vez (uno por pedido a GEE) y terminando en desorden: cada fila tiene que quedarse con
+    # los extremos de SU tile, y el parquet en el orden de los tiles, como en serie.
+    import threading
+    import time
+    S, T = cog.S, va.TILE
+    tabla = "samples_0001_colombia_r14_x_2025_10"
+    cols = (282, 283, 284)
+    pols = []
+    for tc in cols:
+        x0, y0 = _esquina(179, tc)
+        pols.append((box(x0 + 10 * S, y0 - 10 * S, x0 + 20 * S, y0 - 5 * S), 1))
+    _csv(tabla, pols)
+    en_vuelo, maximo, candado = [0], [0], threading.Lock()
+
+    def extremos(mes, tr, tc):
+        with candado:
+            en_vuelo[0] += 1
+            maximo[0] = max(maximo[0], en_vuelo[0])
+        time.sleep(0.05 * (cols[-1] - tc + 1))      # el primer tile es el más lento
+        with candado:
+            en_vuelo[0] -= 1
+        return {k: np.full((T, T), v, np.float32) for k, v in zip(va.EXTREMOS, (0.1, -0.2, float(tc)))}
+
+    assert m1.extraer_tabla(tabla, 14, 1, hilos=4, extremos=extremos) == 150
+    d = pd.read_parquet(io.BytesIO(m0.leer(m1.objeto_pixeles(tabla, 14, 1))))
+    assert (d["BAI_max"] == d["col"] // T).all()            # ningún tile tomó los extremos de otro
+    assert (d["col"] // T).is_monotonic_increasing and maximo[0] > 1
