@@ -142,16 +142,24 @@ def cargar_modelo(meta, hilos=None):
 
 
 # --- Clasificar --------------------------------------------------------------------------------------------------------
-def clasificar_tile(modelo, umbral, mes, tr, tc, dentro, extremos, hilos=16, cogs=None):
+def clasificar_tile(modelo, umbral, mes, tr, tc, dentro, extremos, hilos=16, cogs=None, lector=None):
     """(3, 512, 512) int16 de un tile. `dentro`: (512*512,) bool, los píxeles de la región. Las variables salen de la
-    misma función que armó la biblioteca de entrenamiento (va.matriz)."""
+    misma función que armó la biblioteca de entrenamiento (va.matriz). `lector`: un grupo de hilos compartido entre
+    tiles en vuelo, para que 32 tiles no abran 32 × `hilos` lecturas al bucket a la vez."""
     T = va.TILE
     if cogs is None:
         claves = va.claves(mes)
         with ThreadPoolExecutor(hilos) as ex:
             cogs = dict(zip(claves, ex.map(lambda k: cog.Cog(*k), claves)))
-    with ThreadPoolExecutor(hilos) as ex:
-        leido = dict(zip(cogs, ex.map(lambda k: cogs[k].ventana(tr * T, tc * T, T, T), cogs)))
+
+    def leer(k):
+        return cogs[k].ventana(tr * T, tc * T, T, T)
+
+    if lector is None:
+        with ThreadPoolExecutor(hilos) as ex:
+            leido = dict(zip(cogs, ex.map(leer, cogs)))
+    else:
+        leido = dict(zip(cogs, lector.map(leer, cogs)))
     doy = leido[(mes, "dayOfYear")].reshape(-1)
     prob = np.full(T * T, np.nan)
     k, x, _ = va.filas_tile(leido, mes, dentro, extremos, tr, tc)
@@ -197,19 +205,33 @@ def clasificar_region(modelo, meta, umbral, region, geom, mes, extremos=None, hi
     claves = va.claves(mes)
     with ThreadPoolExecutor(hilos) as ex:
         cogs = dict(zip(claves, ex.map(lambda k: cog.Cog(*k), claves)))
-    objetos, t0 = [], time.perf_counter()
-    for j, (tr, tc) in enumerate(tiles, 1):
-        objeto = f"{carpeta}/t{tr}_{tc}.tif"
-        objetos.append(objeto)
-        if objeto in hechos and f"{tr}_{tc}" in resumen["fuego_px"]:
-            continue
+    objetos = [f"{carpeta}/t{tr}_{tc}.tif" for tr, tc in tiles]
+    falta = [(tr, tc) for (tr, tc), o in zip(tiles, objetos) if not (o in hechos and f"{tr}_{tc}" in resumen["fuego_px"])]
+    t0 = time.perf_counter()
+
+    def un_tile(tile):
+        # Devuelve solo la cuenta: map entrega en orden y un tile lento retiene los terminados detrás; con las bandas
+        # (1,5 MB cada uno) eso podría ocupar cientos de MB.
+        tr, tc = tile
         dentro = m1.rasterizar([(geom, 1)], tr, tc)[0] > 0
-        b = clasificar_tile(modelo, umbral, mes, tr, tc, dentro, extremos, hilos, cogs)
-        m0.escribir(objeto, geotiff_tile(b, tr, tc), "image/tiff")
-        resumen["fuego_px"][f"{tr}_{tc}"] = int((b[0] == 1).sum())
-        m0.escribir(nombre_resumen, json.dumps(resumen).encode(), "application/json")
-        if j % 10 == 0 or j == len(tiles):
-            aviso(f"    {j}/{len(tiles)} tiles, {(time.perf_counter() - t0) / 60:.1f} min")
+        b = clasificar_tile(modelo, umbral, mes, tr, tc, dentro, extremos, hilos, cogs, lector)
+        m0.escribir(f"{carpeta}/t{tr}_{tc}.tif", geotiff_tile(b, tr, tc), "image/tiff")
+        return f"{tr}_{tc}", int((b[0] == 1).sum())
+
+    # Como en M_1: cada tile espera ~18 s el pedido a GEE con el CPU quieto, así que van m1.GEE_A_LA_VEZ tiles en
+    # vuelo; `lector` limita las lecturas al bucket. El resumen se guarda cada 10 tiles y al salir (también si algo
+    # falla): un tile escrito sin su entrada en el resumen solo se vuelve a hacer, nunca se da por hecho a medias.
+    with ThreadPoolExecutor(hilos) as lector, ThreadPoolExecutor(m1.GEE_A_LA_VEZ) as en_vuelo:
+        try:
+            for j, (clave, px) in enumerate(en_vuelo.map(un_tile, falta), 1):
+                resumen["fuego_px"][clave] = px
+                if j % 10 == 0 or j == len(falta):
+                    m0.escribir(nombre_resumen, json.dumps(resumen).encode(), "application/json")
+                    aviso(f"    {j}/{len(falta)} tiles ({len(tiles) - len(falta)} ya hechos), "
+                          f"{(time.perf_counter() - t0) / 60:.1f} min")
+        finally:
+            if falta:
+                m0.escribir(nombre_resumen, json.dumps(resumen).encode(), "application/json")
     # ~0,01 ha por píxel: el píxel de 8,98e-5° mide ~10 m de alto y ~10·cos(lat) m de ancho (Colombia: 0,96-1,00)
     # Solo los tiles de la geometría actual: el resumen puede traer tiles de una geometría anterior de la región.
     return {"objetos": objetos, "ha": 0.01 * sum(resumen["fuego_px"].get(f"{tr}_{tc}", 0) for tr, tc in tiles)}
