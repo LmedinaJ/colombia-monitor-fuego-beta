@@ -10,7 +10,8 @@
 //   - los focos VIIRS del mes (NOAA-20 y S-NPP, píxeles de 375 m) como referencia independiente.
 // El panel muestra modelo, umbral y hectáreas por región; el botón compara con VIIRS (qué parte de los focos tiene fuego
 // clasificado cerca). Un clic en el mapa muestra el valor del píxel. Las capas se prenden, apagan y se les cambia la
-// opacidad desde el control de capas del mapa.
+// opacidad desde el control de capas del mapa. Al pie del panel, las regiones y meses de las muestras con que se
+// entrenó el modelo de lo dibujado (propiedad 'entrenamiento' que M_3 pone a cada imagen).
 // =================================================================
 
 // ---------------------------------------------------------------
@@ -82,6 +83,7 @@ var meta = [];            // [[id, region, fecha, modelo, umbral], ...] de la co
 var nombres = {};         // región → nombre
 var actual = null;        // lo dibujado: {fecha, region, zona, img}
 var pedido = 0;           // número de la última carga: las respuestas viejas se ignoran
+var entrena = {};         // modelo → sus muestras, una línea por región: 'r10: 2022-02, 2024-01'
 
 var panel = ui.Panel({style: {width: '370px', padding: '8px'}});
 ui.root.insert(0, panel);
@@ -136,12 +138,28 @@ panel.add(rampa(PALETA_PROB, '0 %', '100 %'));
 panel.add(ui.Label('Qué tan seguro está el modelo de que el píxel se quemó: negro y morado = poco probable, naranja = ' +
                    'dudoso, amarillo claro = muy probable. Compárala con el umbral de la tabla de arriba: lo que queda justo ' +
                    'debajo puede ser fuego que se quedó fuera, y lo que queda apenas por encima, posibles falsas alarmas.', NOTA));
+panel.add(ui.Label('Muestras con que se entrenó el modelo', {fontWeight: 'bold', fontSize: '12px', margin: '10px 0 2px 0'}));
+panel.add(ui.Label('Cada línea es una región que aportó muestras al modelo y los meses de sus tablas. Una región que no ' +
+                   'aparece no entró al entrenamiento: el modelo la clasifica con lo aprendido en las demás.', NOTA));
+var pie = ui.Label('', {fontSize: '11px', whiteSpace: 'pre-wrap'});
+panel.add(pie);
 
 // ---------------------------------------------------------------
 // 4. Dibujar
 // ---------------------------------------------------------------
 function filasDe(fecha, region) {
   return meta.filter(function (f) { return f[2] === fecha && (region === TODAS || f[1] === region); });
+}
+
+// El pie: con qué muestras se entrenó cada modelo de lo dibujado, y si la región elegida no aportó ninguna
+function textoPie(filas, region) {
+  var r = region === TODAS ? '' : 'r' + (region < 10 ? '0' : '') + region;
+  return filas.map(function (f) { return f[3]; }).filter(function (v, i, a) { return a.indexOf(v) === i; })
+    .map(function (m) {
+      var t = entrena[m];
+      if (!t) return m + '\n(sin detalle: la imagen no trae la propiedad entrenamiento)';
+      return m + '\n' + t + (r && t.indexOf(r + ':') < 0 ? '\n' + r + ' no aportó muestras a este modelo.' : '');
+    }).join('\n\n');
 }
 
 function dibujar() {
@@ -155,6 +173,7 @@ function dibujar() {
   var fuego = img.select('fire');
   var y = anio(fecha), m = mes(fecha), k = clave(fecha), kAnt = clave(mesAnterior(fecha));
   actual = {fecha: fecha, region: region, zona: zona, img: img};
+  pie.setValue(textoPie(filas, region));
 
   Map.layers().reset();
   // Los dos prendidos: el del mes tapa al anterior; al apagarlo se ve si la mancha ya estaba el mes anterior
@@ -252,9 +271,12 @@ btnViirs.onClick(compararViirs);
 
 ee.Dictionary({
   imgs: ee.ImageCollection(COLECCION).reduceColumns(ee.Reducer.toList(5), ['system:index', 'region', 'date', 'model', 'umbral']).get('list'),
-  regs: regiones.reduceColumns(ee.Reducer.toList(2), ['region', 'region_nam']).get('list')
+  regs: regiones.reduceColumns(ee.Reducer.toList(2), ['region', 'region_nam']).get('list'),
+  ent: ee.ImageCollection(COLECCION).filter(ee.Filter.notNull(['entrenamiento']))
+         .reduceColumns(ee.Reducer.toList(2), ['model', 'entrenamiento']).get('list')
 }).evaluate(function (d, err) {
   if (err) { mesSel.setPlaceholder('No se pudo leer la colección'); print(err); return; }
+  d.ent.forEach(function (p) { entrena[p[0]] = p[1]; });
   meta = d.imgs;
   d.regs.forEach(function (r) { nombres[r[0]] = String(r[1]).split('_').slice(2).join(' '); });
   var fechas = meta.map(function (f) { return f[2]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort().reverse();

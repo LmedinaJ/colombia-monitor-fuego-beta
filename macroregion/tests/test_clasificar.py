@@ -43,6 +43,19 @@ def test_nombre_y_propiedades_para_el_06():
     assert p["model"] == "rf_macro_Andes_20261210-v1" and p["umbral"] == 0.9 and p["minmax_al_vuelo"] == "true"
 
 
+def test_entrenamiento_por_region_y_mes():
+    # Los JSON del 11-dic no traen 'region' en cada tabla: todo sale del nombre. El 0004 (solo agua) repite el mes.
+    meta = {"tablas": [{"tabla": "samples_0001_colombia_r10_piedemonte_meta_macarena_2024_01", "generation": 1},
+                       {"tabla": "samples_0004_colombia_r10_piedemonte_meta_macarena_2024_01", "generation": 2},
+                       {"tabla": "samples_0001_colombia_r10_piedemonte_meta_macarena_2022_02", "generation": 3},
+                       {"tabla": "samples_0001_colombia_r08_amazonia_nororiental_guainia_2022_10", "generation": 4},
+                       {"tabla": "otra_tabla_sin_formato", "generation": 5}]}
+    assert m3.entrenamiento(meta) == ("r08: 2022-10\nr10: 2022-02, 2024-01\notras: otra_tabla_sin_formato")
+    assert m3.entrenamiento({}) == ""
+    assert "r10: 2022-02, 2024-01" in m3.propiedades(dict(meta, modelo="m", bioma="b", variables_version="v",
+                                                          fecha="2026-12-14"), 10, "2026_03", 0.5)["entrenamiento"]
+
+
 def test_manifiesto():
     man = m3.manifiesto(["a/t1.tif", "a/t2.tif"], "projects/p/assets/c", "r19_2026-12", "2026_12", {"region": 19})
     assert man["name"] == "projects/p/assets/c/r19_2026-12"

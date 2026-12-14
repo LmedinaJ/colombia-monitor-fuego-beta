@@ -12,6 +12,7 @@ import io
 import json
 import math
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -93,7 +94,24 @@ def propiedades(meta, region, mes, umbral):
     return {"region": int(region), "year": int(mes[:4]), "month": int(mes[5:]), "date": f"{mes[:4]}-{mes[5:]}",
             "model": meta["modelo"], "umbral": float(umbral), "bioma": meta["bioma"],
             "variables": meta["variables_version"], "model_trained_at": meta["fecha"][:10],
-            "classified_at": dt.date.today().isoformat(), "minmax_al_vuelo": "true", "mosaicos_al_vuelo": ""}
+            "classified_at": dt.date.today().isoformat(), "minmax_al_vuelo": "true", "mosaicos_al_vuelo": "",
+            "entrenamiento": entrenamiento(meta)}
+
+
+def entrenamiento(meta):
+    """Las muestras del modelo, una línea por región: 'r10: 2022-02, 2024-01'. Va en cada imagen para que el visor diga
+    con qué se entrenó sin leer el JSON del bucket (GEE no lo lee). Sale del nombre de cada tabla porque los JSON del
+    11-dic no traen la región aparte; una tabla con otro nombre va en 'otras' en vez de frenar la subida."""
+    por_region, otras = {}, []
+    for t in meta.get("tablas", []):
+        n = t["tabla"] if isinstance(t, dict) else t
+        m = re.search(r"_r(\d\d)_.*_(\d{4})_(\d\d)$", n)
+        if m:
+            por_region.setdefault(f"r{m[1]}", set()).add(f"{m[2]}-{m[3]}")
+        else:
+            otras.append(n)
+    lineas = [f"{r}: {', '.join(sorted(ms))}" for r, ms in sorted(por_region.items())]
+    return "\n".join(lineas + ([f"otras: {', '.join(otras)}"] if otras else []))
 
 
 def manifiesto(objetos, coleccion, imagen, mes, props):
