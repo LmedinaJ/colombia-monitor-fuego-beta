@@ -21,12 +21,16 @@ def _csv(tabla, filas):
 
 def test_tablas_biblioteca_y_pendientes(almacen):
     for t in ["samples_0001_colombia_r19_cordillera_central_2024_03",
-              "samples_0004_colombia_r19_cordillera_central_2024_03", "samples_000013_multi_2_regiones2020_2022_10"]:
+              "samples_0004_colombia_r19_cordillera_central_2024_03", "samples_000013_multi_2_regiones2020_2022_10",
+              "samples_0002_multi_3_regiones_2025_01"]:
         m0.escribir(f"{m0.MUESTRAS}/{t}.csv", b"fire,.geo\n")
     t = m1.tablas()
-    ok = t.dropna(subset=["region"])
-    assert len(t) == 3 and set(ok["version"]) == {"0001", "0004"} and set(ok["region"]) == {19}
-    assert t[t["region"].isna()]["tabla"].tolist() == ["samples_000013_multi_2_regiones2020_2022_10"]
+    ok = t[t["region"].eq(19).fillna(False)]
+    assert len(t) == 5 and set(ok["version"]) == {"0001", "0004"} and len(ok) == 2
+    # la conjunta registrada en config/conjuntas.json sale una vez por región; la que no está, sin región
+    conj = t[t["tabla"] == "samples_000013_multi_2_regiones2020_2022_10"]
+    assert sorted(conj["region"]) == [10, 12] and set(conj["version"]) == {"000013"} and set(conj["mes"]) == {"2022_10"}
+    assert t[t["region"].isna()]["tabla"].tolist() == ["samples_0002_multi_3_regiones_2025_01"]
     f = ok.iloc[0]
     m0.escribir(m1.objeto_pixeles(f["tabla"], 19, f["generation"]), b"x")       # ya extraída, CSV sin cambios
     assert m1.objeto_pixeles(f["tabla"], 19, f["generation"]) in m1.biblioteca()
@@ -105,6 +109,28 @@ def test_extraer_tabla(almacen, cog_falso):
     assert d.groupby("pol")["fire"].first().to_dict() == {0: 0, 1: 1} and d["fila"].min() == 179 * T + 1
     assert np.isfinite(d[va.VARIABLES].to_numpy()).all() and (d["BAI_max"] == 50).all()
     assert m1.biblioteca() == {m1.objeto_pixeles(tabla, 14, 7)}             # la versión vieja se borró
+
+
+def _regiones_muestras(cajas):
+    """El geojson de las regiones de las muestras, con {región: caja}."""
+    fc = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"region": float(r)},
+                                                     "geometry": mapping(g)} for r, g in cajas.items()]}
+    m0.escribir(m1.REGIONES_MUESTRAS, json.dumps(fc).encode())
+
+
+def test_extraer_tabla_conjunta_reparte_por_region(almacen, cog_falso):
+    S = cog.S
+    x0, y0 = _esquina(179, 282)
+    tabla = "samples_0001_multi_2_regiones_2022_02"               # en config/conjuntas.json: r10 y r12
+    _regiones_muestras({10: box(x0, y0 - 100 * S, x0 + 100 * S, y0), 12: box(x0 + 100 * S, y0 - 100 * S, x0 + 200 * S, y0)})
+    _csv(tabla, [(box(x0 + 110 * S, y0 - 10 * S, x0 + 120 * S, y0 - 5 * S), 0),     # r12: 50 px de no fuego
+                 (box(x0 + 10 * S, y0 - 3 * S, x0 + 12 * S, y0 - S), 1),             # r10: 4 px de fuego
+                 (box(x0 + 130 * S, y0 - 3 * S, x0 + 132 * S, y0 - S), 1)])          # r12: 4 px de fuego
+    assert m1.extraer_tabla(tabla, 10, 5, hilos=4, extremos=_extremos_falsos) == 4
+    assert m1.extraer_tabla(tabla, 12, 5, hilos=4, extremos=_extremos_falsos) == 54
+    d10, d12 = (pd.read_parquet(io.BytesIO(m0.leer(m1.objeto_pixeles(tabla, r, 5)))) for r in (10, 12))
+    # pol sigue siendo la posición en el CSV completo (no en la parte de la región): 1 en r10; 0 y 2 en r12
+    assert set(d10["pol"]) == {1} and d12.groupby("pol")["fire"].first().to_dict() == {0: 0, 2: 1}
 
 
 def test_extraer_tabla_cuenta_los_pixeles_sin_extremos(almacen, cog_falso, capsys):

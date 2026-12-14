@@ -92,7 +92,7 @@ def _modelo_chico(umbral=0.6):
     y = (X[:, 4] < 0).astype(int)
     r = {"modelo": rf.modelo(arboles=5, hilos=1).fit(X, y), "curva": None, "huella": "x", "meses": ["2024_01"],
          "px_fuego": int(y.sum()), "px_no_fuego": int(200 - y.sum()), "hiper": rf.HIPER_GEE}
-    t = pd.DataFrame({"tabla": ["samples_0001_colombia_r19_x_2024_01"], "generation": [1]})
+    t = pd.DataFrame({"tabla": ["samples_0001_colombia_r19_x_2024_01"], "region": [19], "generation": [1]})
     return m2.guardar(r, t, [19], "Andes", umbral, completo=False, hoy="2026-12-10")
 
 
