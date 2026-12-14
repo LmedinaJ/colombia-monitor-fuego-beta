@@ -4,8 +4,8 @@
 // 0 no fuego, 255 sin dato), probability (× 100) y dayOfYear (día de la observación del mosaico).
 //
 // Elige un mes y una región (o todas las que tienen clasificación ese mes). Carga, recortado a la zona:
-//   - el mosaico Sentinel-2 del mes en color verdadero (prendido) y en falso color swir2-nir-red (apagado), y el del mes
-//     anterior en falso color (apagado), para ver si una mancha ya estaba antes;
+//   - el mosaico Sentinel-2 del mes en swir2-nir-red (prendido) y, debajo, el del mes anterior (prendido): apagando el
+//     del mes se ve si una mancha ya estaba antes;
 //   - el fuego del mes en rojo (prendido), el fuego coloreado por día de observación, la probabilidad y el sin dato;
 //   - los focos VIIRS del mes (NOAA-20 y S-NPP, píxeles de 375 m) como referencia independiente.
 // El panel muestra modelo, umbral y hectáreas por región; el botón compara con VIIRS (qué parte de los focos tiene fuego
@@ -24,8 +24,7 @@ var VIIRS = ee.ImageCollection('NASA/LANCE/NOAA20_VIIRS/C2').merge(ee.ImageColle
 var TODAS = 'todas';
 
 // Reflectancia en %. Color verdadero: en r14 oct-2026 el 2-98 % de red, green y blue va de ~3 a ~15
-var VIS_COLOR = {bands: ['red', 'green', 'blue'], min: 2, max: 16, gamma: 1.2};
-var VIS_FALSO = {bands: ['swir2', 'nir', 'red'], min: 3, max: 51, gamma: 1.15};     // el mismo del visor 06
+var VIS_MOSAICO = {bands: ['swir2', 'nir', 'red'], min: 3, max: 51, gamma: 1.15};   // el mismo del visor 06
 var PALETA_PROB = ['000004', '781c6d', 'ed6925', 'fcffa4'];
 var PALETA_DIA = ['ffffb2', 'fecc5c', 'fd8d3c', 'f03b20', 'bd0026', '54278f'];        // del día 1 al último del mes
 var ROJO = 'ff0000', AMARILLO = 'ffff00', GRIS = '9e9e9e', CIAN = '00ffff';
@@ -48,7 +47,7 @@ function diaDelAnio(y, m, d) { return Math.round((Date.UTC(y, m - 1, d) - Date.U
 function fechaDeDia(y, doy) { return new Date(Date.UTC(y, 0, doy)).toISOString().slice(0, 10); }
 
 function mosaico(k) {
-  return ee.Image.cat(['blue', 'green', 'red', 'nir', 'swir2'].map(function (b) {
+  return ee.Image.cat(['red', 'nir', 'swir2'].map(function (b) {
     return ee.ImageCollection(MOSAICO + b).filter(ee.Filter.eq('period_key', k)).mosaic().select([0], [b]);
   }));
 }
@@ -113,14 +112,30 @@ function rampa(paleta, desde, hasta) {
   return ui.Panel([ui.Label(desde, {fontSize: '11px', margin: '2px 4px 0 0'})].concat(cajas)
                   .concat([ui.Label(hasta, {fontSize: '11px', margin: '2px 0 0 4px'})]), ui.Panel.Layout.flow('horizontal'));
 }
+var NOTA = {fontSize: '11px', color: '555555', margin: '0 0 6px 0'};
 panel.add(ui.Label('Leyenda', {fontWeight: 'bold', fontSize: '12px', margin: '10px 0 2px 0'}));
+panel.add(ui.Label('Mosaico (swir2, nir, red): la vegetación sana se ve verde; lo quemado hace poco, rojo oscuro o vino; ' +
+                   'el suelo desnudo, rosado; el agua, negra. Se cargan el del mes y, debajo, el del mes anterior: apaga ' +
+                   'el del mes para ver si una mancha ya estaba antes.', NOTA));
 panel.add(cuadro(ROJO, 'Fuego del mes (fire = 1)'));
+panel.add(ui.Label('Los píxeles que el modelo dio por quemados: su probabilidad pasó el umbral de la región (la columna ' +
+                   'umbral de la tabla de arriba).', NOTA));
 panel.add(cuadro(AMARILLO, 'Foco VIIRS del mes (capa apagada al abrir)'));
+panel.add(ui.Label('Fuegos activos que vieron los satélites VIIRS en el mes (píxeles de 375 m). Es una referencia ' +
+                   'independiente: no todo foco deja una cicatriz visible a 10 m, ni toda cicatriz tuvo un foco detectado.', NOTA));
 panel.add(cuadro(GRIS, 'Sin dato: sin observación ese mes (capa apagada)'));
+panel.add(ui.Label('Ninguna imagen sin nubes en el mes: ahí el modelo no pudo clasificar. No quiere decir "no fuego".', NOTA));
 panel.add(ui.Label('Fuego por día de observación', {fontSize: '11px', margin: '4px 0 0 0'}));
 panel.add(rampa(PALETA_DIA, 'día 1', 'último'));
+panel.add(ui.Label('Para cada píxel con fuego, la fecha de la imagen que eligió el mosaico: la de NBR más bajo del mes, ' +
+                   'que suele ser la primera después de la quema. Amarillo = primeros días, naranja y rojo = mitad del mes, ' +
+                   'morado = últimos días. No es la fecha exacta del incendio, y dos manchas vecinas con colores distintos ' +
+                   'pueden ser solo imágenes de días distintos. Un clic en el mapa da la fecha exacta del píxel.', NOTA));
 panel.add(ui.Label('Probabilidad de fuego', {fontSize: '11px', margin: '4px 0 0 0'}));
 panel.add(rampa(PALETA_PROB, '0 %', '100 %'));
+panel.add(ui.Label('Qué tan seguro está el modelo de que el píxel se quemó: negro y morado = poco probable, naranja = ' +
+                   'dudoso, amarillo claro = muy probable. Compárala con el umbral de la tabla de arriba: lo que queda justo ' +
+                   'debajo puede ser fuego que se quedó fuera, y lo que queda apenas por encima, posibles falsas alarmas.', NOTA));
 
 // ---------------------------------------------------------------
 // 4. Dibujar
@@ -142,10 +157,9 @@ function dibujar() {
   actual = {fecha: fecha, region: region, zona: zona, img: img};
 
   Map.layers().reset();
-  Map.addLayer(mosaico(kAnt).updateMask(dentro), VIS_FALSO, 'Mes anterior, falso color ' + kAnt, false);
-  var mos = mosaico(k).updateMask(dentro);
-  Map.addLayer(mos, VIS_COLOR, 'Mosaico color verdadero ' + k);
-  Map.addLayer(mos, VIS_FALSO, 'Mosaico falso color (swir2, nir, red) ' + k, false);
+  // Los dos prendidos: el del mes tapa al anterior; al apagarlo se ve si la mancha ya estaba el mes anterior
+  Map.addLayer(mosaico(kAnt).updateMask(dentro), VIS_MOSAICO, 'Mosaico mes anterior (swir2, nir, red) ' + kAnt);
+  Map.addLayer(mosaico(k).updateMask(dentro), VIS_MOSAICO, 'Mosaico (swir2, nir, red) ' + k);
   Map.addLayer(img.select('probability'), {min: 0, max: 100, palette: PALETA_PROB}, 'Probabilidad de fuego (%)', false);
   Map.addLayer(fuego.unmask(255).eq(255).updateMask(dentro).selfMask(), {palette: [GRIS]}, 'Sin dato', false);
   Map.addLayer(img.select('dayOfYear').updateMask(fuego.eq(1)),
