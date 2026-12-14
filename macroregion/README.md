@@ -29,9 +29,9 @@ rehacer el cuaderno: `python herramientas/armar_notebook.py https://github.com/L
 - `colab/M_2_entrenar.py`: hiperparámetros, entrenamiento, umbral y guardado.
 - `colab/M_3_clasificar.py`: clasificación por tiles y subida a GEE.
 - `colab/nucleo/`: variables (`variables.py`), COG del bucket (`cog.py`), mín./máx. de GEE (`minmax_gee.py`), random forest (`rf.py`).
-- `colab/config/`: JSON con biomas, recomendaciones y prevalencias por bioma, versiones y escenas excluidas, y `conjuntas.json`: a qué regiones va cada tabla `multi_N_regiones` (cada polígono se asigna a la región donde cae; una conjunta nueva hay que agregarla ahí).
+- `colab/config/`: JSON con biomas, recomendaciones y prevalencias por bioma, versiones y escenas excluidas.
 - `gee/visor_macroregion.js`: visor de `rf_macroregion_monthly` para el Code Editor.
-- `herramientas/`: `armar_notebook.py` y utilidades.
+- `herramientas/`: `armar_notebook.py` y `separar_conjuntas.py`, que separa una tabla `multi_N_regiones` del toolkit en una tabla por región (asset y CSV), porque el cuaderno solo usa tablas de una región.
 - `tests/`: pruebas.
 
 Pruebas sin red: `python -m pytest -q`

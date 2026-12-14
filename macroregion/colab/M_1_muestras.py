@@ -20,13 +20,9 @@ from .nucleo import variables as va
 
 # samples_<versión>_colombia_r<NN>_<nombre>_<AAAA>_<MM>: el toolkit une versión, nombre corto y mes. <nombre> es el nombre
 # corto LIBRE que escribe el intérprete en el toolkit. Si exporta varias regiones juntas, el toolkit sugiere
-# `multi_N_regiones` y la tabla queda fuera del patrón (sin región).
+# `multi_N_regiones` y la tabla queda fuera del patrón (sin región): para usarla hay que separarla en una tabla por
+# región con herramientas/separar_conjuntas.py (asset y CSV, cada polígono a la región donde cae).
 PATRON = re.compile(r"^samples_(\d{4})_colombia_r(\d\d)_.*_(\d{4}_\d\d)$")
-# Las conjuntas (multi_N_regiones) no dicen la región en el nombre ni en sus polígonos (columna region = "multi"):
-# config/conjuntas.json dice a qué regiones van y cada polígono se asigna a la región donde cae, con las mismas 31
-# regiones con que se dibujaron las muestras. Una conjunta nueva hay que agregarla al json; si no, queda sin región.
-CONJUNTA = re.compile(r"^samples_(\d+)_multi_.*?(\d{4}_\d\d)$")
-REGIONES_MUESTRAS = f"{m0.MONITOR}/AUXILIARY_DATA/regiones_samples_fuego_colombia_v1.geojson"
 # Tiles procesados a la vez = pedidos a GEE en vuelo. Cada tile espera ~18 s a GEE: en serie (hasta el 11-dic) la
 # extracción iba a 5,4 tiles/min con el CPU casi quieto. GEE admite 40 pedidos simultáneos por proyecto; pasado eso
 # responde 429 y minmax_gee reintenta con espera.
@@ -35,22 +31,15 @@ GEE_A_LA_VEZ = 32
 
 def tablas():
     """Las tablas exportadas por el toolkit (un CSV por tabla en LIBRARY_SAMPLES): tabla, version, region, mes y la
-    generation del CSV. Una conjunta registrada sale una vez por región (cada fila se extrae con los polígonos que
-    caen en esa región). Las demás que no siguen el patrón quedan con region vacía: no se pueden asignar."""
-    filas, conjuntas = [], m0.config("conjuntas")
+    generation del CSV. Las que no siguen el patrón quedan con region vacía: no se pueden asignar a una región."""
+    filas = []
     for nombre, generation, _ in m0.listar(m0.MUESTRAS + "/"):
         if not nombre.endswith(".csv") or "/" in nombre[len(m0.MUESTRAS) + 1:]:
             continue                    # solo el primer nivel: un CSV en una subcarpeta no se encontraría al extraer
         tabla = nombre.rsplit("/", 1)[-1][:-len(".csv")]
-        p, c = PATRON.match(tabla), CONJUNTA.match(tabla)
-        if p:
-            filas.append({"tabla": tabla, "version": p.group(1), "region": int(p.group(2)), "mes": p.group(3),
-                          "generation": int(generation)})
-        elif c and tabla in conjuntas:
-            filas += [{"tabla": tabla, "version": c.group(1), "region": int(r), "mes": c.group(2),
-                       "generation": int(generation)} for r in conjuntas[tabla]]
-        else:
-            filas.append({"tabla": tabla, "version": None, "region": None, "mes": None, "generation": int(generation)})
+        p = PATRON.match(tabla)
+        filas.append({"tabla": tabla, "version": p.group(1) if p else None, "region": int(p.group(2)) if p else None,
+                      "mes": p.group(3) if p else None, "generation": int(generation)})
     t = pd.DataFrame(filas, columns=["tabla", "version", "region", "mes", "generation"])
     return t.astype({"region": "Int64", "generation": "int64"}).sort_values("tabla").reset_index(drop=True)
 
@@ -85,17 +74,6 @@ def poligonos(tabla):
     from shapely.geometry import shape
     d = pd.read_csv(io.BytesIO(m0.leer(f"{m0.MUESTRAS}/{tabla}.csv")), usecols=["fire", ".geo"])
     return [(shape(json.loads(g)), int(f)) for g, f in zip(d[".geo"], d["fire"]) if isinstance(g, str)]
-
-
-def en_la_region(formas, region):
-    """Posiciones de los polígonos cuyo punto representativo cae en la región (para repartir una conjunta). El
-    geojson pesa ~17 MB y se lee una vez por tabla-región: las conjuntas son pocas."""
-    import shapely
-    from shapely.geometry import shape
-    fc = json.loads(m0.leer(REGIONES_MUESTRAS))
-    g = next(shape(f["geometry"]) for f in fc["features"] if int(f["properties"]["region"]) == int(region))
-    shapely.prepare(g)
-    return [i for i, (p, _) in enumerate(formas) if g.contains(p.representative_point())]
 
 
 def tiles_de(formas):
@@ -143,11 +121,7 @@ def extraer_tabla(tabla, region, generation, hilos=16, extremos=None, disp=None)
     `extremos(mes, tr, tc)`: los 3 mín./máx. del tile; por defecto, GEE (minmax_gee.extremos_tile)."""
     extremos = extremos or minmax_gee.extremos_tile
     mes, T = tabla[-7:], va.TILE
-    formas, idx = poligonos(tabla), None
-    if tabla in m0.config("conjuntas"):
-        idx = en_la_region(formas, region)
-        print(f"  conjunta: {len(idx)} de {len(formas)} polígonos caen en r{int(region):02d}")
-        formas = [formas[i] for i in idx]
+    formas = poligonos(tabla)
     claves = va.claves(mes)
     falta = [] if disp is None else _faltan_mosaicos(disp, mes)
     if falta:     # defensivo: preparar() ya lo revisa antes de empezar
@@ -188,8 +162,6 @@ def extraer_tabla(tabla, region, generation, hilos=16, extremos=None, disp=None)
                           [("pol", np.int32), ("fila", np.int32), ("col", np.int32), ("fire", np.int8)]
                           + [(v, np.float32) for v in va.VARIABLES]})
     d = pd.concat(partes, ignore_index=True) if partes else vacia
-    if idx is not None:              # pol vuelve a ser la posición en el CSV completo, como en las demás tablas
-        d["pol"] = np.asarray(idx, np.int32)[d["pol"].to_numpy()] if len(d) else d["pol"]
     # Casi siempre agua oscura: el mosaico guarda la reflectancia en % truncado, así que nir y swir quedan en 0 y
     # NDMI/NBR dan 0/0. En GEE eso queda enmascarado: el 03 de Luis tampoco los muestrea y su 05 no los clasifica.
     # (Medido en el piloto r14: tablas 0004 de 2024_01 y 2025_08; los 3 mín./máx. de GEE sí estaban.)
