@@ -16,8 +16,8 @@ def celdas(repo, sub=""):
                      "celda: lo hecho (muestras, bosques, tiles) queda en el bucket y se retoma."),
         ("code", "# 1. Código del repositorio (se actualiza en cada sesión), el scikit-learn con que se guardaron los\n"
                  "# modelos (con otra versión pueden no leerse bien) y dos librerías que Colab no trae.\n"
-                 "# Si el repositorio cambió después de importar los módulos en esta sesión, reinicia el entorno\n"
-                 "# (Entorno de ejecución → Reiniciar): Python no recarga lo ya importado.\n"
+                 "# Si el repositorio cambió después de importar los módulos en esta sesión, o si scikit-learn ya estaba importado,\n"
+                 "# reinicia el entorno (Entorno de ejecución → Reiniciar): Python no recarga lo ya importado.\n"
                  f"!git clone -q {repo} {clon} 2>/dev/null || git -C {clon} pull -q\n"
                  "!pip install -q scikit-learn==1.5.2 tifffile imagecodecs\n"
                  f"import sys\nsys.path.insert(0, '{codigo}')"),
