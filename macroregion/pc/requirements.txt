@@ -1,0 +1,18 @@
+# Entorno para correr macroregion/pc/ en el PC (Python 3.12). Son las versiones del PC donde se entrenaron los
+# modelos de MODELS/ (15-dic-2026). scikit-learn tiene que ser esta: un modelo guardado con una versión puede no
+# leerse bien con otra. El cuaderno de Colab instala la misma (herramientas/armar_notebook.py; lo comprueba
+# tests/test_notebook.py).
+numpy==2.2.6
+pandas==2.3.0
+pyarrow==22.0.0
+scikit-learn==1.5.2
+# Dependencias de scikit-learn, fijas por la misma razón (el entorno validado de punta a punta las trajo así).
+scipy==1.18.1
+threadpoolctl==3.8.0
+joblib==1.4.2
+google-cloud-storage==3.5.0
+google-auth==2.63.1
+earthengine-api==1.6.15
+tifffile==2025.10.16
+imagecodecs==2026.11.11
+shapely==2.1.1

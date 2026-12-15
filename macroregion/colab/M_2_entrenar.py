@@ -23,7 +23,9 @@ def _revisar_sklearn():
     import sklearn
     if tuple(int(x) for x in sklearn.__version__.split(".")[:2]) < (1, 4):
         raise RuntimeError(f"scikit-learn {sklearn.__version__}: hace falta 1.4 o más (el RF acepta las ventanas "
-                           "vacías como NaN). En Colab: !pip install -U scikit-learn y reinicia el entorno.")
+                           "vacías como NaN). En Colab: corre la celda 1 (instala scikit-learn==1.5.2, la de "
+                           "pc/requirements.txt) y reinicia el entorno; en el PC: pip install -r "
+                           "macroregion/pc/requirements.txt.")
 
 
 def _sin_repetidos(clave, y):
