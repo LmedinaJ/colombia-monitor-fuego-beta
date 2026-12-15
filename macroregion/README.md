@@ -22,6 +22,11 @@ https://colab.research.google.com/github/LmedinaJ/colombia-monitor-fuego-beta/bl
 La primera celda clona la rama principal del repositorio y usa el código de esta carpeta (`macroregion/`). Para
 rehacer el cuaderno: `python herramientas/armar_notebook.py https://github.com/LmedinaJ/colombia-monitor-fuego-beta.git macroregion`.
 
+## En el PC
+
+Los mismos pasos como dos comandos, `pc/entrenar.py` y `pc/clasificar.py`, con el mismo código del cuaderno: usan
+todos los núcleos del equipo y no se cortan a las 12 h. Instalación y uso en [pc/README.md](pc/README.md).
+
 ## Estructura
 
 - `colab/M_0_parametros_autenticacion.py`: rutas, autenticación, acceso al bucket y registro.
@@ -32,6 +37,7 @@ rehacer el cuaderno: `python herramientas/armar_notebook.py https://github.com/L
 - `colab/config/`: JSON con biomas, recomendaciones y prevalencias por bioma, versiones y escenas excluidas.
 - `gee/visor_macroregion.js`: visor de `rf_macroregion_monthly` para el Code Editor.
 - `herramientas/`: `armar_notebook.py` y `separar_conjuntas.py`, que separa una tabla `multi_N_regiones` del toolkit en una tabla por región (asset y CSV), porque el cuaderno solo usa tablas de una región.
+- `pc/`: entrenar y clasificar en el PC (comandos, versiones fijas de las librerías y guía de instalación).
 - `tests/`: pruebas.
 
 Pruebas sin red: `python -m pytest -q`
