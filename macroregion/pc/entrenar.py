@@ -93,7 +93,8 @@ def entrenar_zona(nombre, t, hilos):
     m1.preparar(hilos=hilos)
     print(f"extracción: {(time.perf_counter() - t0) / 60:.0f} min", flush=True)
     t0 = time.perf_counter()
-    r = m2.entrenar(sel, bioma, rf.HIPER_GEE, hilos=hilos)
+    with m0.paso("entrenar", regiones=con, tablas=len(sel), hiper=rf.HIPER_GEE):
+        r = m2.entrenar(sel, bioma, rf.HIPER_GEE, hilos=hilos)
     ref = m0.config("recomendaciones").get(bioma, {}).get("umbral")
     if r["curva"] is None:       # un solo mes: sin curva; como en el Colab, el umbral arranca en la referencia del estudio
         u = round(ref if ref is not None else 0.5, 2)
@@ -102,7 +103,8 @@ def entrenar_zona(nombre, t, hilos):
         u = rf.umbral_inicial(r["curva"])
         c = r["curva"].loc[u]
         calidad = f"F1 {c['f1']:.3f}, fuego perdido {c['perdido']:.1%}"
-    modelo = m2.guardar(r, sel, con, bioma, u, completo=con == todas)
+    with m0.paso("guardar", regiones=con, umbral=u):
+        modelo = m2.guardar(r, sel, con, bioma, u, completo=con == todas)
     print(f"modelo {modelo} en {m0.MODELOS}: {(time.perf_counter() - t0) / 60:.0f} min; umbral {u:.2f} ({calidad}; "
           f"referencia del estudio {ref})", flush=True)
     return modelo
