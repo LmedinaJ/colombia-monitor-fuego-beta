@@ -60,3 +60,63 @@ def test_con_reintentos():
         raise ConnectionError("sin red")
     with pytest.raises(ConnectionError):
         clasificar.con_reintentos(siempre, espera=0, aviso=avisos.append)
+
+
+def test_una_salta_o_reemplaza_segun_la_imagen_que_ya_esta(almacen, monkeypatch):
+    meta = {"modelo": "m1", "bioma": "Andes", "regiones": [19]}
+    subidas = []
+    monkeypatch.setattr(m3, "geometria_region", lambda n: box(0, 0, 1, 1))
+    monkeypatch.setattr(m3, "tiles_region", lambda geom: [(0, 0)])
+    monkeypatch.setattr(m3, "clasificar_region", lambda *a, **k: {"objetos": ["t0_0.tif"], "ha": 3.0})
+    monkeypatch.setattr(m3, "subir", lambda objetos, meta, umbral, region, mes, reemplazar, aviso:
+                        subidas.append(reemplazar) or True)
+    for previo, reemplazar, esperado in [(None, False, "hecha"), ("m1", False, "ya estaba"),
+                                         ("m0", False, "saltada"), ("m0", True, "hecha")]:
+        monkeypatch.setattr(clasificar, "modelo_previo", lambda region, mes, p=previo: p)
+        assert clasificar.una("bosque", meta, 0.5, 19, "2026_01", reemplazar, 1, lambda *_: None) == esperado
+    assert subidas == [False, True]               # solo clasificó y subió dos veces; la segunda, pisando
+
+
+def test_main_sigue_con_las_demas_y_sale_con_1_si_algo_falla(almacen, monkeypatch, tmp_path, capsys):
+    meta = {"modelo": "rf_macro_Orinoquia_x-v1", "bioma": "Orinoquia", "regiones": [11, 13], "umbral": 0.55}
+    monkeypatch.setattr(m0, "autenticar", lambda proyecto: m0.ESTADO.update(ingesta_ok=True))
+    monkeypatch.setattr(m3, "modelos", lambda: [meta])
+    monkeypatch.setattr(m3, "cargar_modelo", lambda meta, hilos: "bosque")
+    monkeypatch.setattr(m3, "insumos_faltantes", lambda mes: [("2026_02", "nir")] if mes == "2026_02" else [])
+    monkeypatch.setattr(cog, "recientes", lambda claves, horas=2: [])
+    monkeypatch.setattr(clasificar.time, "sleep", lambda s: None)
+
+    def una(modelo, meta, umbral, region, mes, reemplazar, hilos, aviso):
+        if region == 13:
+            raise ConnectionError("se cayó la red")
+        return "hecha"
+    monkeypatch.setattr(clasificar, "una", una)
+    registros = tmp_path / "registros"
+    codigo = clasificar.main(["--modelo", "rf_macro_Orinoquia_x-v1", "--regiones", "11", "13",
+                              "--meses", "2026_01", "2026_02", "--registros", str(registros)])
+    salida = capsys.readouterr().out
+    assert codigo == 1
+    assert "hecha: r11 2026_01" in salida and "falló: r13 2026_01, r11 2026_02, r13 2026_02" in salida
+    assert "se cayó la red" in (registros / "r13_2026_01.log").read_text(encoding="utf-8")
+
+
+def test_prueba_clasifica_un_trozo_sin_subir_nada(almacen, monkeypatch, capsys):
+    meta = {"modelo": "rf_macro_Orinoquia_x-v1", "bioma": "Orinoquia", "regiones": [14], "umbral": 0.55}
+    monkeypatch.setattr(m0, "autenticar", lambda proyecto: None)
+    monkeypatch.setattr(m3, "modelos", lambda: [meta])
+    monkeypatch.setattr(m3, "cargar_modelo", lambda meta, hilos: "bosque")
+    monkeypatch.setattr(m3, "insumos_faltantes", lambda mes: [])
+    monkeypatch.setattr(m3, "geometria_region", lambda n: box(-71, 5, -70, 6))
+    vistas = []
+
+    def vista(modelo, umbral, mes, lat, lon, hilos):
+        vistas.append((umbral, mes, round(lat, 1), round(lon, 1)))
+        b = np.zeros((3, 10, 10), np.int16)
+        b[0, :2] = 1
+        return b, (0, 0)
+    monkeypatch.setattr(m3, "vista_rapida", vista)
+    monkeypatch.setattr(clasificar, "una", lambda *a: pytest.fail("--prueba no debe clasificar regiones"))
+    assert clasificar.main(["--modelo", "rf_macro_Orinoquia_x-v1", "--regiones", "14", "--meses", "2026_10",
+                            "--prueba"]) == 0
+    assert vistas == [(0.55, "2026_10", 5.5, -70.5)]
+    assert "Prueba OK" in capsys.readouterr().out
