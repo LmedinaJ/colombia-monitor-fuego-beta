@@ -62,10 +62,10 @@ def cargar(t):
 
 
 def huella(t, hiper):
-    """Identifica el entrenamiento por sus entradas: cada tabla con la generation de su CSV, los hiperparámetros y la
-    versión de variables. Con las mismas entradas, los bosques de grupo guardados se reusan y una sesión cortada
+    """Identifica el entrenamiento por sus entradas: cada tabla con su región (una conjunta entra en partes, una por
+    región) y la generation de su CSV, los hiperparámetros y la versión de variables. Con las mismas entradas, los bosques de grupo guardados se reusan y una sesión cortada
     retoma; con otros hiperparámetros, no (serían otro modelo)."""
-    claves = {"tablas": sorted([str(a), int(b)] for a, b in zip(t["tabla"], t["generation"])),
+    claves = {"tablas": sorted([str(a), int(r), int(b)] for a, r, b in zip(t["tabla"], t["region"], t["generation"])),
               "hiper": {k: str(v) for k, v in sorted(hiper.items())}, "variables": va.VERSION}
     return hashlib.sha1(json.dumps(claves, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -218,7 +218,8 @@ def guardar(r, t, regiones, bioma, umbral, completo, hoy=None):
                 raise
     c = r["curva"]
     meta = {"modelo": nombre, "uso": "mensual", "regiones": sorted(int(x) for x in regiones), "bioma": bioma,
-            "meses": r["meses"], "tablas": [{"tabla": a, "generation": int(b)} for a, b in zip(t["tabla"], t["generation"])],
+            "meses": r["meses"], "tablas": [{"tabla": a, "region": int(r), "generation": int(b)}
+                                          for a, r, b in zip(t["tabla"], t["region"], t["generation"])],
             "px_fuego": r["px_fuego"], "px_no_fuego": r["px_no_fuego"], "no_fuego": "todo",
             "hiperparametros": r["hiper"], "umbral": float(umbral),
             "umbral_referencia": m0.config("recomendaciones").get(bioma, {}).get("umbral"),

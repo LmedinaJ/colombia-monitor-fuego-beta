@@ -203,3 +203,10 @@ def test_completo_ignora_regiones_con_solo_versiones_excluidas(almacen, monkeypa
     f = m2.elegir_umbral()
     f.boton.click()
     assert "_r19-" not in m0.ESTADO["modelo"]           # "completo": sin regiones en el nombre
+
+
+def test_huella_distingue_la_region():
+    """Una tabla conjunta entra por región (r07 y r08 leen partes distintas): entrenar r07 sola no debe reusar los
+    bosques de grupo de r08 sola."""
+    t7 = pd.DataFrame({"tabla": ["samples_0001_multi_2_regiones_2022_10"], "generation": [3], "region": [7]})
+    assert m2.huella(t7, rf.HIPER_GEE) != m2.huella(t7.assign(region=[8]), rf.HIPER_GEE)

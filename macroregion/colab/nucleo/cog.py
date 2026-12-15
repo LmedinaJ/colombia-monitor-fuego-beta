@@ -97,6 +97,10 @@ def ruta(mes, banda):
     return f"{RAIZ}/{mes}/COG/{PREFIJO_COG}{banda}_{mes}_cog.tif"
 
 
+class Cambio(RuntimeError):
+    """Un COG cambió de generación en el bucket mientras se leía: los offsets de su encabezado ya no valen."""
+
+
 class RangoGCS(io.RawIOBase):
     """Archivo de solo lectura sobre un objeto de GCS: baja bloques de 4 MB a pedido y los guarda en memoria."""
 
@@ -209,7 +213,7 @@ class Cog:
                 try:
                     datos = self.f.leer_rango(off, n)
                 except NotFound as e:          # get_blob fija la generación: si la reemplazan, los offsets ya no valen
-                    raise RuntimeError(f"{self.f.blob.name} cambió en el bucket durante la lectura (nueva generación): "
+                    raise Cambio(f"{self.f.blob.name} cambió en el bucket durante la lectura (nueva generación): "
                                        "volver a correr cuando terminen de subirlo") from e
                 seg, _, forma = p.decode(datos, k)
                 seg = np.asarray(seg).reshape(forma[-3], forma[-2])
