@@ -14,11 +14,12 @@ def celdas(repo, sub=""):
                      "celdas finales clasifican un mes con un modelo guardado y lo suben a GEE para el visor 06.\n\n"
                      "Variables: las 13 de Luis (`v2_luis`). Si Colab se desconecta, vuelve a correr desde la primera "
                      "celda: lo hecho (muestras, bosques, tiles) queda en el bucket y se retoma."),
-        ("code", "# 1. Código del repositorio (se actualiza en cada sesión) y dos librerías que Colab no trae\n"
+        ("code", "# 1. Código del repositorio (se actualiza en cada sesión), el scikit-learn con que se guardaron los\n"
+                 "# modelos (con otra versión pueden no leerse bien) y dos librerías que Colab no trae.\n"
                  "# Si el repositorio cambió después de importar los módulos en esta sesión, reinicia el entorno\n"
                  "# (Entorno de ejecución → Reiniciar): Python no recarga lo ya importado.\n"
                  f"!git clone -q {repo} {clon} 2>/dev/null || git -C {clon} pull -q\n"
-                 "!pip install -q tifffile imagecodecs\n"
+                 "!pip install -q scikit-learn==1.5.2 tifffile imagecodecs\n"
                  f"import sys\nsys.path.insert(0, '{codigo}')"),
         ("code", "# 2. Autenticación: GEE con tu cuenta; el bucket con la cuenta de servicio del equipo\n"
                  "from colab import M_0_parametros_autenticacion as m0\n"
