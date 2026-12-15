@@ -16,7 +16,8 @@ def test_argumentos_de_clasificar():
     a = clasificar.argumentos(["--modelo", "m", "--regiones", "11", "13", "--meses", "2026_01"])
     assert a.regiones == [11, 13] and a.meses == ["2026_01"] and a.umbral is None and not a.reemplazar
     assert a.registros == clasificar.AQUI / "registros" and a.proyecto == "mapbiomas-colombia"
-    for malos in (["--meses", "2026-01"], ["--meses", "2026_13"], ["--meses", "2026_01", "--umbral", "55"]):
+    for malos in (["--meses", "2026-01"], ["--meses", "2026_13"], ["--meses", "2026_01", "--umbral", "55"],
+                  ["--meses", "2026_01", "--hilos", "0"]):
         with pytest.raises(SystemExit):
             clasificar.argumentos(["--modelo", "m", "--regiones", "11"] + malos)
     with pytest.raises(SystemExit):                               # --modelo es obligatorio
@@ -39,10 +40,31 @@ def test_validar_regiones():
 
 
 @pytest.mark.parametrize("previo, reemplazar, esperado", [
-    (None, False, "clasificar"), ("m1", False, "ya estaba"), ("m1", True, "ya estaba"),
-    ("m0", False, "saltada"), ("m0", True, "reemplazar"), ("", False, "saltada")])
+    (None, False, "clasificar"), (("m1", 0.5), False, "ya estaba"), (("m1", 0.5), True, "ya estaba"),
+    (("m1", 0.55), False, "saltada"), (("m1", 0.55), True, "reemplazar"),       # mismo modelo, otro umbral
+    (("m0", 0.5), False, "saltada"), (("m0", 0.5), True, "reemplazar"),
+    (("", None), False, "saltada"), (("m1", None), False, "saltada")])
 def test_decidir(previo, reemplazar, esperado):
-    assert clasificar.decidir(previo, "m1", reemplazar) == esperado
+    assert clasificar.decidir(previo, "m1", 0.5, reemplazar) == esperado
+
+
+def test_modelo_previo_distingue_no_existe_de_error(monkeypatch):
+    import sys
+    import types
+    respuestas = {}
+    ee = types.SimpleNamespace(data=types.SimpleNamespace(getInfo=lambda id_: respuestas[id_.rsplit("/", 1)[1]]))
+    monkeypatch.setitem(sys.modules, "ee", ee)
+
+    def falla(id_):
+        raise RuntimeError("cuota")
+    respuestas.update({"r19_2026-01": None, "r19_2026-02": {"properties": {"model": "m1", "umbral": 0.5}},
+                       "r19_2026-03": {"properties": {}}})
+    assert clasificar.modelo_previo(19, "2026_01") is None
+    assert clasificar.modelo_previo(19, "2026_02") == ("m1", 0.5)
+    assert clasificar.modelo_previo(19, "2026_03") == ("", None)
+    ee.data.getInfo = falla
+    with pytest.raises(RuntimeError):
+        clasificar.modelo_previo(19, "2026_01")
 
 
 def test_con_reintentos():
@@ -70,11 +92,12 @@ def test_una_salta_o_reemplaza_segun_la_imagen_que_ya_esta(almacen, monkeypatch)
     monkeypatch.setattr(m3, "clasificar_region", lambda *a, **k: {"objetos": ["t0_0.tif"], "ha": 3.0})
     monkeypatch.setattr(m3, "subir", lambda objetos, meta, umbral, region, mes, reemplazar, aviso:
                         subidas.append(reemplazar) or True)
-    for previo, reemplazar, esperado in [(None, False, "hecha"), ("m1", False, "ya estaba"),
-                                         ("m0", False, "saltada"), ("m0", True, "hecha")]:
+    for previo, reemplazar, esperado in [(None, False, "hecha"), (("m1", 0.5), False, "ya estaba"),
+                                         (("m0", 0.5), False, "saltada"), (("m0", 0.5), True, "hecha"),
+                                         (("m1", 0.6), False, "saltada"), (("m1", 0.6), True, "hecha")]:
         monkeypatch.setattr(clasificar, "modelo_previo", lambda region, mes, p=previo: p)
         assert clasificar.una("bosque", meta, 0.5, 19, "2026_01", reemplazar, 1, lambda *_: None) == esperado
-    assert subidas == [False, True]               # solo clasificó y subió dos veces; la segunda, pisando
+    assert subidas == [False, True, True]        # solo clasificó y subió tres veces; las dos últimas, pisando
 
 
 def test_main_sigue_con_las_demas_y_sale_con_1_si_algo_falla(almacen, monkeypatch, tmp_path, capsys):
@@ -98,6 +121,7 @@ def test_main_sigue_con_las_demas_y_sale_con_1_si_algo_falla(almacen, monkeypatc
     assert codigo == 1
     assert "hecha: r11 2026_01" in salida and "falló: r13 2026_01, r11 2026_02, r13 2026_02" in salida
     assert "se cayó la red" in (registros / "r13_2026_01.log").read_text(encoding="utf-8")
+    assert "faltan" in (registros / "r11_2026_02.log").read_text(encoding="utf-8")
 
 
 def test_prueba_clasifica_un_trozo_sin_subir_nada(almacen, monkeypatch, capsys):

@@ -44,6 +44,8 @@ def argumentos(argv=None):
     malos = [m for m in a.meses if not MES.fullmatch(m)]
     if malos:
         p.error(f"los meses van como AAAA_MM (p. ej. 2026_03): {malos}")
+    if a.hilos < 1:
+        p.error("--hilos va desde 1")
     if a.umbral is not None and not 0 < a.umbral < 1:
         p.error("--umbral va entre 0 y 1")
     return a
@@ -68,12 +70,12 @@ def validar_regiones(meta, regiones, biomas):
     return [r for r in regiones if r not in meta["regiones"]]
 
 
-def decidir(previo, modelo, reemplazar):
-    """Qué hacer con una región y mes según el modelo de la imagen que ya está en GEE: `previo` es None si no hay
-    imagen y "" si la imagen no dice con qué modelo se hizo."""
+def decidir(previo, modelo, umbral, reemplazar):
+    """Qué hacer con una región y mes según la imagen que ya está en GEE. `previo` es None si no hay imagen, o
+    (modelo o "", umbral o None) si la hay. Otro umbral es otro mapa, igual que otro modelo."""
     if previo is None:
         return "clasificar"
-    if previo == modelo:
+    if previo[0] == modelo and previo[1] is not None and abs(previo[1] - umbral) < 1e-6:
         return "ya estaba"
     return "reemplazar" if reemplazar else "saltada"
 
@@ -96,9 +98,9 @@ def aviso_a(archivo):
     archivo.parent.mkdir(parents=True, exist_ok=True)
 
     def aviso(texto):
-        print(texto, flush=True)
-        with open(archivo, "a", encoding="utf-8") as f:
+        with open(archivo, "a", encoding="utf-8") as f:     # primero el log: si print falla, la línea no se pierde
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {texto}\n")
+        print(texto, flush=True)
     return aviso
 
 
@@ -111,30 +113,36 @@ def resumen(resultados):
 
 
 def modelo_previo(region, mes):
-    """El modelo de la imagen de esa región y mes en GEE: None si no existe, "" si no lo dice."""
+    """None si la imagen de esa región y mes no está en GEE; si está, (modelo o "", umbral o None) de sus propiedades.
+    getInfo devuelve None solo ante un 404; cualquier otro error (permisos, cuota, 5xx) sube y con_reintentos reintenta
+    en vez de dar la imagen por inexistente."""
     import ee
-    try:
-        a = ee.data.getAsset(f"{m0.RF_MENSUAL}/{m3.nombre_imagen(region, mes)}")
-    except ee.EEException:
+    info = ee.data.getInfo(f"{m0.RF_MENSUAL}/{m3.nombre_imagen(region, mes)}")
+    if info is None:
         return None
-    return a.get("properties", {}).get("model", "")
+    props = info.get("properties", {})
+    u = props.get("umbral")
+    return props.get("model", ""), None if u is None else float(u)
 
 
 def una(modelo, meta, umbral, region, mes, reemplazar, hilos, aviso):
     """Clasifica y sube una región en un mes. Devuelve el estado: hecha, ya estaba o saltada."""
     previo = modelo_previo(region, mes)
-    que = decidir(previo, meta["modelo"], reemplazar)
-    if que == "ya estaba":
-        aviso(f"r{region:02d} {mes}: ya está en GEE con {previo}")
-        return que
-    if que == "saltada":
-        aviso(f"r{region:02d} {mes}: saltada, ya está en GEE hecha con {previo or 'otro modelo'} "
-              "(--reemplazar la pisa)")
+    que = decidir(previo, meta["modelo"], umbral, reemplazar)
+    if que in ("ya estaba", "saltada"):
+        m, u = previo
+        u = "sin dato" if u is None else f"{u:.2f}"
+        if que == "ya estaba":
+            aviso(f"r{region:02d} {mes}: ya está en GEE con {m} (umbral {u})")
+        else:
+            aviso(f"r{region:02d} {mes}: saltada, ya está en GEE hecha con {m or 'otro modelo'} (umbral {u}); "
+                  "--reemplazar la pisa")
         return que
     geom = m3.geometria_region(region)
     aviso(f"r{region:02d} {mes} con {meta['modelo']} (umbral {umbral:.2f}): {len(m3.tiles_region(geom))} tiles")
     t0 = time.perf_counter()
     with m0.paso("clasificar", modelo=meta["modelo"], region=region, mes=mes, umbral=umbral):
+        # firma no se pasa a propósito: cada intento la recalcula, y un COG regenerado entre intentos abre carpeta nueva
         r = m3.clasificar_region(modelo, meta, umbral, region, geom, mes, hilos=hilos, aviso=aviso)
         aviso(f"    {r['ha']:,.0f} ha de fuego (aprox.), {(time.perf_counter() - t0) / 60:.0f} min")
         # subir() no pisa una imagen que alguien subió mientras tanto: entonces queda como saltada
@@ -161,6 +169,8 @@ def prueba(modelo, umbral, region, mes, hilos):
 
 
 def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):      # un carácter raro en un error no debe tumbar print con la salida redirigida
+        sys.stdout.reconfigure(errors="replace")
     a = argumentos(argv)
     m0.autenticar(a.proyecto)
     meta = buscar_modelo(a.modelo, m3.modelos())
@@ -182,8 +192,9 @@ def main(argv=None):
     for mes in a.meses:
         error = faltan_cogs(mes)
         if error:
-            print(error, flush=True)
-            resultados.update({(r, mes): "falló" for r in a.regiones})
+            for r in a.regiones:
+                aviso_a(a.registros / f"r{r:02d}_{mes}.log")(error)      # imprime y deja en el log de cada región el porqué
+                resultados[(r, mes)] = "falló"
             continue
         rec = cog.recientes(va.claves(mes))
         if rec:
