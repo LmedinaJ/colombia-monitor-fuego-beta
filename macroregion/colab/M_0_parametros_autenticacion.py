@@ -7,7 +7,6 @@ import datetime as dt
 import json
 import os
 import subprocess
-import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -148,9 +147,12 @@ def autenticar(proyecto=PROYECTO_EE):
     from google.api_core.exceptions import Forbidden, NotFound, Unauthorized
     from google.cloud import storage
     global _quien
-    en_colab = "google.colab" in sys.modules          # la misma prueba de cog.cliente()
-    if en_colab:
+    try:                          # en Colab el módulo existe; en el PC no
         from google.colab import auth
+        en_colab = True
+    except ImportError:
+        en_colab = False
+    if en_colab:
         auth.authenticate_user()
         ee.Authenticate()
     try:

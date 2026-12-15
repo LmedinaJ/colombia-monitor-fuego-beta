@@ -117,7 +117,10 @@ def main(argv=None):
     biomas = m0.config("biomas")
     for z in a.zonas:               # un nombre mal escrito corta aquí, no tras horas de extracción
         zona(z, biomas)
-    m0.autenticar(a.proyecto)
+    try:
+        m0.autenticar(a.proyecto)
+    except RuntimeError as e:      # falta el login: una línea clara, no un traceback
+        raise SystemExit(str(e)) from None
     if a.prueba:
         a_pruebas()
     t = m1.tablas()

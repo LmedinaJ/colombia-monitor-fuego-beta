@@ -146,6 +146,34 @@ def test_prueba_clasifica_un_trozo_sin_subir_nada(almacen, monkeypatch, capsys):
     assert "Prueba OK" in capsys.readouterr().out
 
 
+def _arma_prueba(monkeypatch, autenticar):
+    meta = {"modelo": "rf_macro_Orinoquia_x-v1", "bioma": "Orinoquia", "regiones": [14], "umbral": 0.55}
+    monkeypatch.setattr(m0, "autenticar", autenticar)
+    monkeypatch.setattr(m3, "modelos", lambda: [meta])
+    monkeypatch.setattr(m3, "cargar_modelo", lambda meta, hilos: "bosque")
+    monkeypatch.setattr(m3, "insumos_faltantes", lambda mes: [])
+    monkeypatch.setattr(m3, "geometria_region", lambda n: box(-71, 5, -70, 6))
+    monkeypatch.setattr(m3, "vista_rapida", lambda *a, **k: (np.zeros((3, 10, 10), np.int16), (0, 0)))
+    return ["--modelo", "rf_macro_Orinoquia_x-v1", "--regiones", "14", "--meses", "2026_10", "--prueba"]
+
+
+def test_prueba_avisa_si_la_cuenta_no_podra_subir(almacen, monkeypatch, capsys):
+    def sin_permiso(proyecto):
+        m0.ESTADO["ingesta_ok"] = False
+    monkeypatch.setitem(m0.ESTADO, "ingesta_ok", None)
+    args = _arma_prueba(monkeypatch, sin_permiso)
+    assert clasificar.main(args) == 1
+    assert "Storage Object Viewer" in capsys.readouterr().out
+
+
+def test_login_que_falta_sale_con_una_linea(almacen, monkeypatch):
+    def sin_login(proyecto):
+        raise RuntimeError("Corre una vez: earthengine authenticate")
+    monkeypatch.setattr(m0, "autenticar", sin_login)
+    with pytest.raises(SystemExit, match="earthengine authenticate"):
+        clasificar.main(["--modelo", "x", "--regiones", "14", "--meses", "2026_10"])
+
+
 # --- entrenar.py ------------------------------------------------------------------------------------------------------
 def test_zona():
     biomas = {"Orinoquia": {"10": "a", "11": "b"}, "Andes": {"19": "c"}}

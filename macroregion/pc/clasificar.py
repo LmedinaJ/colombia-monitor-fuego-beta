@@ -172,7 +172,10 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):      # un carácter raro en un error no debe tumbar print con la salida redirigida
         sys.stdout.reconfigure(errors="replace")
     a = argumentos(argv)
-    m0.autenticar(a.proyecto)
+    try:
+        m0.autenticar(a.proyecto)
+    except RuntimeError as e:      # falta el login: una línea clara, no un traceback
+        raise SystemExit(str(e)) from None
     meta = buscar_modelo(a.modelo, m3.modelos())
     no_vistas = validar_regiones(meta, a.regiones, m0.config("biomas"))
     if no_vistas:
@@ -187,6 +190,10 @@ def main(argv=None):
         if error:
             raise SystemExit(error)
         prueba(modelo, umbral, a.regiones[0], a.meses[0], a.hilos)
+        if m0.ESTADO.get("ingesta_ok") is False:
+            print("La prueba clasificó bien, pero las corridas reales fallarán hasta que tu cuenta tenga el rol "
+                  "Storage Object Viewer en gs://mapbiomas-fire.")
+            return 1
         return 0
     resultados = {}
     for mes in a.meses:

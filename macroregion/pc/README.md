@@ -11,8 +11,9 @@ Conviene correrlos en el PC porque usan todos los núcleos del equipo y no se co
 
 ## 1. Antes de empezar
 
-- **Tu cuenta de Google tiene que estar en el grupo mapbiomas-net-fire@googlegroups.com**, como para el Colab. Con
-  eso, los comandos usan la cuenta de servicio del equipo para el bucket.
+- **Tu cuenta de Google tiene que estar en el grupo mapbiomas-net-fire@googlegroups.com** (como para el Colab) **o
+  tener permiso de escritura en gs://mapbiomas-fire con tu propia cuenta**. Con el grupo, los comandos usan la cuenta
+  de servicio del equipo para el bucket; sin él, el código usa tu propia cuenta.
 - **Tu cuenta también tiene que poder leer gs://mapbiomas-fire** (rol Storage Object Viewer), porque GEE sube los
   mapas leyendo los tiles con tu cuenta.
 - **Earth Engine** tiene que estar habilitado para tu cuenta en el proyecto `mapbiomas-colombia`.
@@ -55,7 +56,7 @@ gcloud auth application-default login
 Cada uno abre el navegador para que entres con tu cuenta de Google. El primero es para GEE y el segundo para el
 bucket.
 
-## 4. Comprobar que todo funciona (unos 5 min, no sube nada)
+## 4. Comprobar que todo funciona (unos 5 a 10 min, no sube nada)
 
 Desde la carpeta `colombia-monitor-fuego-beta`, con el entorno activado:
 
@@ -141,3 +142,5 @@ python -m pip install -r macroregion\pc\requirements.txt
 | «faltan N COG en el bucket» | Ese mes todavía no tiene todos sus mosaicos: avísale a quien coordina |
 | `MemoryError` o `WinError 1450` al entrenar | Baja `--hilos`, por ejemplo a 2 |
 | `UnicodeEncodeError` al guardar la salida en un archivo | Corre antes `$env:PYTHONUTF8=1` |
+
+Algunos mensajes vienen del código del cuaderno y hablan de «celdas» o del «Colab»: en el PC, la celda equivale a volver a correr el comando, y «Reemplazar» es `--reemplazar`.
