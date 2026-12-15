@@ -8,7 +8,7 @@ from colab import M_0_parametros_autenticacion as m0
 from colab import M_1_muestras as m1
 from colab import M_3_clasificar as m3
 from colab.nucleo import cog
-from pc import clasificar
+from pc import clasificar, entrenar
 
 
 # --- clasificar.py ----------------------------------------------------------------------------------------------------
@@ -144,3 +144,68 @@ def test_prueba_clasifica_un_trozo_sin_subir_nada(almacen, monkeypatch, capsys):
                             "--prueba"]) == 0
     assert vistas == [(0.55, "2026_10", 5.5, -70.5)]
     assert "Prueba OK" in capsys.readouterr().out
+
+
+# --- entrenar.py ------------------------------------------------------------------------------------------------------
+def test_zona():
+    biomas = {"Orinoquia": {"10": "a", "11": "b"}, "Andes": {"19": "c"}}
+    assert entrenar.zona("Orinoquia", biomas) == ("Orinoquia", [10, 11])
+    assert entrenar.zona("r11-r10", biomas) == ("Orinoquia", [10, 11])
+    for mala, error in [("r10-r19", "mismo bioma"), ("r99", "no existen"), ("Orinokia", "no es un bioma")]:
+        with pytest.raises(SystemExit, match=error):
+            entrenar.zona(mala, biomas)
+
+
+def test_versiones_por_defecto_como_el_colab():
+    t = pd.DataFrame({"region": [19, 19, 19, 31], "version": ["0001", "0004", "0023", "0001"]})
+    assert entrenar.versiones(t, [19], {"0023": "fuera"}) == ["0001", "0004"]
+
+
+def test_prueba_guarda_fuera_de_la_lista_de_modelos(almacen, monkeypatch):
+    from test_entrenar import _tres_meses
+    real = m0.MODELOS
+    monkeypatch.setattr(m0, "MODELOS", real)                  # el teardown devuelve las rutas de verdad
+    monkeypatch.setattr(m0, "BORRABLE", m0.BORRABLE)
+    monkeypatch.setattr(m1, "preparar", lambda hilos: None)    # las tablas de mentira ya están en la biblioteca
+    t = _tres_meses()
+    entrenar.a_pruebas()
+    nombre = entrenar.entrenar_zona("r19", t, hilos=1)
+    assert nombre.startswith("rf_macro_Andes_") and m0.leer(f"{real}/_pruebas/{nombre}.json")
+    assert m0.listar(f"{real}/_pruebas/_parciales/") == []       # guardar() borró los bosques de grupo
+    monkeypatch.setattr(m0, "MODELOS", real)                  # como en otro proceso: clasificar.py no la ve
+    assert m3.modelos() == []
+
+
+def test_prueba_deja_borrar_sus_bosques_de_grupo(monkeypatch):
+    monkeypatch.setattr(m0, "MODELOS", m0.MODELOS)
+    monkeypatch.setattr(m0, "BORRABLE", m0.BORRABLE)
+    parciales = f"{m0.MODELOS}/_pruebas/_parciales/x/"
+    with pytest.raises(ValueError, match="borrar solo dentro"):
+        m0.borrar(parciales)
+    entrenar.a_pruebas()
+    with pytest.raises(RuntimeError, match="bucket real"):        # pasó el control; lo frena el guardia de las pruebas
+        m0.borrar(parciales)
+
+
+def test_main_corta_antes_de_autenticar_si_la_zona_esta_mal(monkeypatch):
+    monkeypatch.setattr(m0, "autenticar", lambda proyecto: pytest.fail("no debió autenticar"))
+    with pytest.raises(SystemExit, match="no es un bioma"):
+        entrenar.main(["Orinokia"])
+
+
+def test_main_reintenta_la_zona_que_falla(monkeypatch, capsys):
+    t = pd.DataFrame({"tabla": ["samples_0001_colombia_r19_x_2024_01"], "version": ["0001"],
+                      "region": pd.array([19], dtype="Int64"), "mes": ["2024_01"], "generation": [1]})
+    monkeypatch.setattr(m0, "autenticar", lambda proyecto: None)
+    monkeypatch.setattr(m1, "tablas", lambda: t)
+    monkeypatch.setattr(entrenar.time, "sleep", lambda s: None)
+    llamadas = []
+
+    def entrenar_zona(nombre, t, hilos):
+        llamadas.append(nombre)
+        if len(llamadas) == 1:
+            raise ConnectionError("red")
+        return "rf_macro_Andes_x-v1"
+    monkeypatch.setattr(entrenar, "entrenar_zona", entrenar_zona)
+    assert entrenar.main(["r19"]) == 0
+    assert llamadas == ["r19", "r19"] and "Fallaron: ninguna" in capsys.readouterr().out
