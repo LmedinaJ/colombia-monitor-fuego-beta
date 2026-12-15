@@ -217,3 +217,62 @@ def test_escribir_nuevo_no_pisa(almacen):
     with pytest.raises(FileExistsError):
         m0.escribir("a/x.bin", b"2", nuevo=True)
     assert m0.leer("a/x.bin") == b"1"
+
+
+def _simular_pc(monkeypatch, sin_adc=False):
+    """Fuera de Colab: sin google.colab; ee y google.auth de mentira, y sin permiso de suplantar la cuenta de servicio.
+    Devuelve las llamadas a ee."""
+    import google.auth
+    from google.auth import impersonated_credentials
+    from google.auth.exceptions import DefaultCredentialsError
+    llamadas = []
+
+    class SinPermiso:
+        def __init__(self, **kw):
+            pass
+
+        def refresh(self, request):
+            raise RefreshError("x")
+
+    class ClienteFalso:
+        def list_blobs(self, bucket, prefix=None, max_results=None):
+            return [types.SimpleNamespace(name=f"{m0.MUESTRAS}/x.csv")]
+
+    def default(scopes=None):
+        if sin_adc:
+            raise DefaultCredentialsError("no hay ADC")
+        return types.SimpleNamespace(nombre="fuente"), None
+
+    monkeypatch.delitem(sys.modules, "google.colab", raising=False)
+    monkeypatch.setitem(sys.modules, "ee", types.SimpleNamespace(
+        Authenticate=lambda: llamadas.append("Authenticate"), Initialize=lambda **k: llamadas.append(("Initialize", k))))
+    monkeypatch.setattr(google.auth, "default", default)
+    monkeypatch.setattr(impersonated_credentials, "Credentials", SinPermiso)
+    monkeypatch.setattr(cog, "configurar", lambda cred, proyecto: None)
+    monkeypatch.setattr(cog, "cliente", lambda: ClienteFalso())
+    monkeypatch.setattr(m0, "usuario", lambda: "miguel@ejemplo.org")
+    return llamadas
+
+
+def test_autenticar_en_el_pc_no_pide_inicio_de_sesion(almacen, monkeypatch, capsys):
+    llamadas = _simular_pc(monkeypatch)
+    m0.autenticar("otro-proyecto")
+    assert llamadas == [("Initialize", {"project": "otro-proyecto"})]       # ni Colab ni ee.Authenticate()
+    assert "GEE con tu cuenta en otro-proyecto" in capsys.readouterr().out
+    assert m0.ESTADO["ingesta_ok"] is True
+
+
+def test_autenticar_en_el_pc_sin_credenciales_del_bucket_dice_que_correr(almacen, monkeypatch):
+    _simular_pc(monkeypatch, sin_adc=True)
+    with pytest.raises(RuntimeError, match="gcloud auth application-default login"):
+        m0.autenticar()
+
+
+def test_autenticar_en_el_pc_sin_credenciales_de_gee_dice_que_correr(almacen, monkeypatch):
+    _simular_pc(monkeypatch)
+
+    def sin_credenciales(**k):
+        raise Exception("Please authorize access to your Earth Engine account")
+    monkeypatch.setitem(sys.modules, "ee", types.SimpleNamespace(Authenticate=lambda: None, Initialize=sin_credenciales))
+    with pytest.raises(RuntimeError, match="earthengine authenticate"):
+        m0.autenticar()

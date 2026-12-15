@@ -7,6 +7,7 @@ import datetime as dt
 import json
 import os
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -133,25 +134,38 @@ def borrar(prefijo):
                 pass
 
 
-# --- Autenticación (solo en Colab) ------------------------------------------------------------------------------------
-def autenticar():
-    """GEE con la cuenta del intérprete (proyecto mapbiomas-colombia), como la v1. Para el bucket, la cuenta de servicio
-    de la v1 si el intérprete puede suplantarla; si no, su propia cuenta. En el PC no se usa: cog toma las credenciales
-    de gcloud."""
+# --- Autenticación (Colab y PC) ------------------------------------------------------------------------------------
+def autenticar(proyecto=PROYECTO_EE):
+    """GEE con la cuenta del intérprete, como la v1. Para el bucket, la cuenta de servicio de la v1 si el intérprete
+    puede suplantarla; si no, su propia cuenta. En Colab pide el inicio de sesión; en el PC usa las credenciales que
+    dejan, una sola vez, `earthengine authenticate` (GEE) y `gcloud auth application-default login` (bucket).
+    `proyecto`: el proyecto de Cloud con que se llama a GEE; los assets siguen en mapbiomas-colombia."""
     import ee
     import google.auth
     from google.auth import impersonated_credentials
-    from google.auth.exceptions import RefreshError
+    from google.auth.exceptions import DefaultCredentialsError, RefreshError
     from google.auth.transport.requests import Request
     from google.api_core.exceptions import Forbidden, NotFound, Unauthorized
     from google.cloud import storage
-    from google.colab import auth
     global _quien
-    auth.authenticate_user()
-    ee.Authenticate()
-    ee.Initialize(project=PROYECTO_EE)
+    en_colab = "google.colab" in sys.modules          # la misma prueba de cog.cliente()
+    if en_colab:
+        from google.colab import auth
+        auth.authenticate_user()
+        ee.Authenticate()
+    try:
+        ee.Initialize(project=proyecto)
+    except Exception as e:      # noqa: BLE001  sin credenciales, ee lanza EEException o un error de google.auth
+        if en_colab:
+            raise
+        raise RuntimeError(f"GEE no inicia en {proyecto} ({type(e).__name__}: {e}). Si nunca te autenticaste en "
+                           "este equipo, corre una vez: earthengine authenticate") from None
     alcance = ["https://www.googleapis.com/auth/cloud-platform"]
-    fuente, _ = google.auth.default(scopes=alcance)
+    try:
+        fuente, _ = google.auth.default(scopes=alcance)
+    except DefaultCredentialsError:
+        raise RuntimeError("No hay credenciales para el bucket en este equipo. Corre una vez: "
+                           "gcloud auth application-default login") from None
     # Para el bucket, el token suplantado solo necesita objetos de Storage (mínimo privilegio).
     sa = impersonated_credentials.Credentials(source_credentials=fuente, target_principal=CUENTA_SERVICIO,
                                               target_scopes=["https://www.googleapis.com/auth/devstorage.read_write"])
@@ -175,7 +189,7 @@ def autenticar():
     if usuario() == "desconocido":
         candidatos = (getattr(fuente, "service_account_email", None), getattr(fuente, "account", None))
         _quien = next((c for c in candidatos if isinstance(c, str) and "@" in c), "desconocido")
-    print(f"Conectado como {usuario()}. Bucket con {quien}; GEE con tu cuenta en {PROYECTO_EE}.{aviso}")
+    print(f"Conectado como {usuario()}. Bucket con {quien}; GEE con tu cuenta en {proyecto}.{aviso}")
 
     # Sonda (a): las credenciales elegidas leen el bucket.
     try:
