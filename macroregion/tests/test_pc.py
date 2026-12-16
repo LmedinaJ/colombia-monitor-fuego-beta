@@ -15,7 +15,7 @@ from pc import clasificar, entrenar
 def test_argumentos_de_clasificar():
     a = clasificar.argumentos(["--modelo", "m", "--regiones", "11", "13", "--meses", "2026_01"])
     assert a.regiones == [11, 13] and a.meses == ["2026_01"] and a.umbral is None and not a.reemplazar
-    assert a.registros == clasificar.AQUI / "registros" and a.proyecto == "mapbiomas-colombia"
+    assert a.registros == clasificar.AQUI / "registros" and a.proyecto == "mapbiomas-fire-485203"
     for malos in (["--meses", "2026-01"], ["--meses", "2026_13"], ["--meses", "2026_01", "--umbral", "55"],
                   ["--meses", "2026_01", "--hilos", "0"]):
         with pytest.raises(SystemExit):

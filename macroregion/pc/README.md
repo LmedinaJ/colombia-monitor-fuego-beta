@@ -16,7 +16,9 @@ Conviene correrlos en el PC porque usan todos los núcleos del equipo y no se co
   de servicio del equipo para el bucket; sin él, el código usa tu propia cuenta.
 - **Tu cuenta también tiene que poder leer gs://mapbiomas-fire** (rol Storage Object Viewer), porque GEE sube los
   mapas leyendo los tiles con tu cuenta.
-- **Earth Engine** tiene que estar habilitado para tu cuenta en el proyecto `mapbiomas-colombia`.
+- **Earth Engine:** tu cuenta necesita permiso de uso (rol Service Usage Consumer) en el proyecto
+  `mapbiomas-fire-485203`, que es al que se cobran los cálculos, y permiso de escritura en los assets de
+  `mapbiomas-colombia` (rol Earth Engine Resource Writer), que es donde se suben los mapas.
 - **RAM:** clasificar pide poco. Entrenar pide más (sección 6): con 16 GB alcanza para todos los biomas, salvo quizá
   Caribe.
 
@@ -90,7 +92,7 @@ python macroregion\pc\clasificar.py --modelo NOMBRE_DEL_MODELO --regiones 11 13 
 | `--hilos 8` | Cuántos núcleos usa. Por defecto, todos |
 | `--reemplazar` | Pisa una imagen que ya está en GEE hecha con otro modelo o con otro umbral |
 | `--prueba` | Clasifica ~25 km dentro de la primera región y mes, sin subir nada |
-| `--proyecto mi-proyecto` | Usa otro proyecto de Cloud para llamar a GEE, si no tienes permiso en `mapbiomas-colombia` |
+| `--proyecto mi-proyecto` | Usa otro proyecto de Cloud para llamar a GEE, si no tienes permiso en `mapbiomas-fire-485203` |
 
 ## 6. Entrenar
 
