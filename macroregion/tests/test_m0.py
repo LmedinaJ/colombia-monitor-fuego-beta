@@ -212,6 +212,13 @@ def test_rutas_de_la_version_de_variables():
     assert not hasattr(m0, "REGIONAL")
 
 
+def test_computo_en_mapbiomas_fire_y_assets_en_mapbiomas_colombia():
+    # GEE se cobra a mapbiomas-fire-485203 (sin límite de cuota), pero los assets siguen viviendo en mapbiomas-colombia:
+    # cambiar el proyecto de cómputo no debe mover la ruta de los assets.
+    assert m0.PROYECTO_EE == "mapbiomas-fire-485203"
+    assert m0.ASSETS == "projects/mapbiomas-colombia/assets/FIRE"
+
+
 def test_escribir_nuevo_no_pisa(almacen):
     m0.escribir("a/x.bin", b"1", nuevo=True)
     with pytest.raises(FileExistsError):
