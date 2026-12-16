@@ -280,3 +280,17 @@ def test_cargar_modelo_rechaza_otras_columnas_y_elegido_sin_json(almacen, monkey
     m0.ESTADO["clasificacion"] = {"modelo": "rf_macro_no_existe-v1"}
     with pytest.raises(RuntimeError, match="ya no está"):
         m3._elegido()
+
+
+def test_mosaico_vista_falso_color_y_sin_dato_en_negro(cog_falso):
+    rgb = m3.mosaico_vista("2026_10", 0, 0, lado=1)
+    assert rgb.shape == (512, 512, 3) and rgb.min() >= 0 and rgb.max() <= 1
+
+    class ConHueco(cog_falso):                       # el 0 de los mosaicos es "sin dato": va en negro
+        def ventana(self, fila, col, alto, ancho):
+            a = super().ventana(fila, col, alto, ancho).copy()
+            a[:10] = 0
+            return a
+    cog.Cog = ConHueco
+    rgb = m3.mosaico_vista("2026_10", 0, 0, lado=1)
+    assert (rgb[:10] == 0).all()
