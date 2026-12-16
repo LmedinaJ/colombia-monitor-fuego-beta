@@ -8,6 +8,8 @@ from google.auth.exceptions import TransportError
 
 from colab.nucleo import cog
 
+CLIENTE_REAL = cog.cliente          # se toma al importar, antes de que el guardia de conftest lo reemplace
+
 
 class _Cliente:                     # cerrar el pool tras una falla (_con_reintentos) y listar los COG (recientes, disponibles)
     BLOBS = []
@@ -95,3 +97,17 @@ def test_ventana_avisa_si_el_cog_cambio_durante_la_lectura():
     c.f = types.SimpleNamespace(leer_rango=leer_rango, blob=types.SimpleNamespace(name="nir_2025_09_cog.tif"))
     with pytest.raises(cog.Cambio, match="nir_2025_09_cog.tif cambió"):
         c.ventana(0, 0, 512, 512)
+
+
+def test_cliente_guarda_conexiones_para_todos_los_hilos(monkeypatch):
+    """Con 16 hilos y la reserva de 10 de requests, Colab imprimía 'Connection pool is full' sin parar."""
+    import requests
+
+    class Falso:
+        def __init__(self, project=None, credentials=None):
+            self._http = requests.Session()
+    monkeypatch.setattr(cog.storage, "Client", Falso)
+    monkeypatch.setattr(cog, "_cliente", None)
+    monkeypatch.setattr(cog, "_credenciales", object())
+    c = CLIENTE_REAL()
+    assert c._http.get_adapter("https://storage.googleapis.com/")._pool_maxsize >= 32

@@ -27,6 +27,7 @@ import tifffile
 from google.api_core.exceptions import GoogleAPIError, NotFound, Forbidden, Unauthorized
 from google.auth.exceptions import TransportError
 from google.cloud import storage
+from requests.adapters import HTTPAdapter
 
 BUCKET = "mapbiomas-fire"
 RAIZ = "sudamerica/colombia/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY/MINNBR"
@@ -89,6 +90,10 @@ def cliente():
         if _credenciales is None and "google.colab" in sys.modules:
             raise RuntimeError("Corre primero la celda de autenticación (m0.autenticar()).")
         _cliente = storage.Client(project=_proyecto, credentials=_credenciales)
+        # requests guarda 10 conexiones abiertas por servidor; con 16 hilos leyendo a la vez, las 6 de más se
+        # cerraban al terminar (en Colab, un 'Connection pool is full' por cada una) y había que abrirlas de nuevo.
+        # 32 alcanza para los 16 hilos por defecto y para quien pase --hilos 32.
+        _cliente._http.mount("https://", HTTPAdapter(pool_maxsize=32))
     return _cliente
 
 

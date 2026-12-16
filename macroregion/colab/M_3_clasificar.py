@@ -274,6 +274,18 @@ def vista_rapida(modelo, umbral, mes, lat, lon, extremos=None, hilos=16, lado=LA
     return salida, (tr0, tc0)
 
 
+def mosaico_vista(mes, tr0, tc0, lado=LADO_VISTA):
+    """El mosaico del mes en falso color (swir2, nir, red), como lo miran los intérpretes, en la misma ventana de la
+    vista rápida: (alto, ancho, 3) entre 0 y 1. Colores de los visores de GEE (03, 05 y 06: min 3, max 51, gamma
+    1,15), los mismos con que se tomaron las muestras; el 0 (sin dato) va en negro."""
+    T = va.TILE
+    rgb = np.dstack([cog.Cog(mes, b).ventana(tr0 * T, tc0 * T, lado * T, lado * T) for b in ("swir2", "nir", "red")])
+    dato = rgb.min(axis=2) > 0
+    rgb = np.clip((rgb.astype(np.float32) - 3) / (51 - 3), 0, 1) ** (1 / 1.15)
+    rgb[~dato] = 0
+    return rgb
+
+
 # --- Subir a GEE -------------------------------------------------------------------------------------------------------
 def subir(objetos, meta, umbral, region, mes, reemplazar=False, ee=None, espera=15, aviso=print):
     """Una ingesta con todos los tiles de la región como piezas de una imagen, en la colección mensual (la crea si no
@@ -400,12 +412,24 @@ def vista(hilos=16):
         raise RuntimeError("Escribe un punto (lat, lon) en el formulario para la vista rápida.")
     modelo = cargar_modelo(meta, hilos)
     t0 = time.perf_counter()
-    b, _ = vista_rapida(modelo, c["umbral"], c["mes"], *c["punto"], hilos=hilos)
+    b, esquina = vista_rapida(modelo, c["umbral"], c["mes"], *c["punto"], hilos=hilos)
+    rgb = mosaico_vista(c["mes"], *esquina)
     fig, ax = plt.subplots(1, 2, figsize=(12, 6))
     ax[0].imshow(np.where(b[1] == SIN_DATO, np.nan, b[1]), vmin=0, vmax=100, cmap="magma")
     ax[0].set_title("Probabilidad de fuego (%)")
     ax[1].imshow(np.where(b[0] == SIN_DATO, np.nan, b[0]), vmin=0, vmax=1, cmap="Reds")
     ax[1].set_title(f"Fuego con umbral {c['umbral']:.2f}")
+    plt.show()
+    # Grandes y uno al lado del otro: el mosaico solo para ver la quema, y con el fuego del modelo encima en rojo.
+    fuego = rgb.copy()
+    fuego[b[0] == 1] = (1, 0, 0)
+    fig, ax = plt.subplots(1, 2, figsize=(16, 8))
+    ax[0].imshow(rgb)
+    ax[0].set_title(f"Mosaico {c['mes']} (swir2, nir, red)")
+    ax[1].imshow(fuego)
+    ax[1].set_title(f"Mosaico con el fuego en rojo (umbral {c['umbral']:.2f})")
+    for a in ax:
+        a.axis("off")
     plt.show()
     print(f"{int((b[0] == 1).sum()) * 0.01:,.0f} ha marcadas en ~25 km, {(time.perf_counter() - t0) / 60:.1f} min.")
 
