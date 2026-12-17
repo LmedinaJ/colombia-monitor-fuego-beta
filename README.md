@@ -22,12 +22,11 @@ Colab ingest_to_gee / monitor.py        → una imagen de GEE por escena (colecc
 
 ### Cómo correrlo
 
-1. Una sola vez, para que Colab pueda leer el repo (es privado): en GitHub crea un token fine-grained con permiso **Contents: read** sobre este repo. En Colab, panel **Secretos** (llave), crea `GITHUB_TOKEN` con ese token y activa "Acceso desde el cuaderno".
-2. Abre `notebooks/FuegoMonitor_RF.ipynb` en Colab (desde GitHub: Archivo → Abrir cuaderno → GitHub, o súbelo).
-3. Sección 1: la celda clona el repo en `/content/s2_gcs_pipeline` (la siguiente vez hace `pull`). Si el repo cambió y ya habías importado el código, reinicia el entorno.
-4. Sección 3: autoriza Drive y Google Cloud cuando lo pida. Hace falta acceso de lectura a `gs://mapbiomas-fire` y, para guardar modelos y resultados, de escritura.
-5. Necesitas en Drive `FuegoMonitor/samples_gee_deltas/` con los `samples_minnbr_*.csv` que exporta `gee/03_samples_fromMosaic.js` (los datos no están en el repo).
-6. Corre las secciones en orden. La 2 (descarga) y la 8 (GEE) son opcionales y vienen apagadas (`# %run ...`, `DRY_RUN = True`). Para crear imágenes en GEE hace falta autenticar Earth Engine y permiso de escritura en el proyecto `mapbiomas-colombia`.
+1. Abre el cuaderno en Colab: https://colab.research.google.com/github/LmedinaJ/colombia-monitor-fuego-beta/blob/main/notebooks/FuegoMonitor_RF.ipynb (el repo es público, no hace falta token).
+2. Sección 1: la celda clona el repo en `/content/s2_gcs_pipeline` (la siguiente vez hace `pull`). Si el repo cambió y ya habías importado el código, reinicia el entorno.
+3. Sección 3: autoriza Drive y Google Cloud cuando lo pida. Hace falta acceso de lectura a `gs://mapbiomas-fire` y, para guardar modelos y resultados, de escritura.
+4. Necesitas en Drive `FuegoMonitor/samples_gee_deltas/` con los `samples_minnbr_*.csv` que exporta `gee/03_samples_fromMosaic.js` (los datos no están en el repo).
+5. Corre las secciones en orden. La 2 (descarga) y la 8 (GEE) son opcionales y vienen apagadas (`# %run ...`, `DRY_RUN = True`). Para crear imágenes en GEE hace falta autenticar Earth Engine y permiso de escritura en el proyecto `mapbiomas-colombia`.
 
 El ZIP (`uv run python package.py`) ya no es necesario para el notebook; sirve solo para llevar el código a un equipo sin acceso a GitHub.
 
