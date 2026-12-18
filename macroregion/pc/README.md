@@ -17,8 +17,8 @@ Conviene correrlos en el PC porque usan todos los núcleos del equipo y no se co
 - **Tu cuenta también tiene que poder leer gs://mapbiomas-fire** (rol Storage Object Viewer), porque GEE sube los
   mapas leyendo los tiles con tu cuenta.
 - **Earth Engine:** tu cuenta necesita permiso de uso (rol Service Usage Consumer) en el proyecto
-  `mapbiomas-fire-485203`, que es al que se cobran los cálculos, y permiso de escritura en los assets de
-  `mapbiomas-colombia` (rol Earth Engine Resource Writer), que es donde se suben los mapas.
+  `mapbiomas-fire-485203`, que es al que se cobran los cálculos, y permiso de escritura en sus assets
+  (rol Earth Engine Resource Writer), que es donde se suben los mapas.
 - **RAM:** clasificar pide poco. Entrenar pide más (sección 6): con 16 GB alcanza para todos los biomas, salvo quizá
   Caribe.
 

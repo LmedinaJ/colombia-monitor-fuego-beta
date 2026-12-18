@@ -13,8 +13,7 @@ from pathlib import Path
 
 from .nucleo import cog, variables
 
-# Proyecto de Cloud al que se cobra GEE (y el cliente del bucket): el del monitor, sin límite de cuota. Es distinto
-# del proyecto donde viven los assets (ASSETS, abajo): calcular en uno y guardar en otro es normal en GEE.
+# Proyecto de Cloud al que se cobra GEE (y el cliente del bucket): el del monitor, sin límite de cuota.
 PROYECTO_EE = "mapbiomas-fire-485203"
 CUENTA_SERVICIO = "mapbiomas-fire@mapbiomas.iam.gserviceaccount.com"     # la de la v1 para el bucket
 BUCKET = cog.BUCKET
@@ -28,7 +27,9 @@ SUBIDAS = f"{MONITOR}/_classification_uploads"
 REGISTROS = f"{MONITOR}/_logs/colab"
 # Lo único que este Colab borra del bucket: parquet de tablas reemplazadas y bosques de grupo ya unidos.
 BORRABLE = (f"{PIXELES}/", f"{MODELOS}/_parciales/")
-ASSETS = "projects/mapbiomas-colombia/assets/FIRE"      # fijo: no sigue a PROYECTO_EE
+# Assets de GEE (límites de las regiones y mapas mensuales). Desde el 18-dic en mapbiomas-fire-485203, no en
+# mapbiomas-colombia, al que muchos intérpretes no tienen acceso. Las copias viejas siguen allá, sin usarse.
+ASSETS = "projects/mapbiomas-fire-485203/assets/FIRE"
 REGIONES_FC = f"{ASSETS}/AUXILIARY_DATA/regiones_fuego_colombia_v1"
 # Clasificación mensual: una imagen por región y mes (rNN_AAAA-MM). Colección propia: el visor 06 de Luis junta todas
 # las imágenes de una región y mes de su colección, y se mezclarían con las de su 05.
@@ -140,7 +141,7 @@ def autenticar(proyecto=PROYECTO_EE):
     """GEE con la cuenta del intérprete, como la v1. Para el bucket, la cuenta de servicio de la v1 si el intérprete
     puede suplantarla; si no, su propia cuenta. En Colab pide el inicio de sesión; en el PC usa las credenciales que
     dejan, una sola vez, `earthengine authenticate` (GEE) y `gcloud auth application-default login` (bucket).
-    `proyecto`: el proyecto de Cloud con que se llama a GEE; los assets siguen en mapbiomas-colombia."""
+    `proyecto`: el proyecto de Cloud con que se llama a GEE; los assets están en ASSETS."""
     import ee
     import google.auth
     from google.auth import impersonated_credentials
