@@ -208,15 +208,14 @@ def test_autenticar_sin_permiso_de_suplantar(almacen, monkeypatch, capsys):
 
 def test_rutas_de_la_version_de_variables():
     assert m0.PIXELES.endswith("/MONITOR_01/TRAINING_PIXELS/v2_luis") and m0.BORRABLE[0] == m0.PIXELES + "/"
-    assert m0.RF_MENSUAL == "projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/MONITOR_01/RF_MONTHLY/rf_macroregion_monthly"
+    assert m0.RF_MENSUAL == "projects/mapbiomas-fire-485203/assets/FIRE/CATALOG_01/MONITOR_01/RF_MONTHLY/rf_macroregion_monthly"
     assert not hasattr(m0, "REGIONAL")
 
 
-def test_computo_en_mapbiomas_fire_y_assets_en_mapbiomas_colombia():
-    # GEE se cobra a mapbiomas-fire-485203 (sin límite de cuota), pero los assets siguen viviendo en mapbiomas-colombia:
-    # cambiar el proyecto de cómputo no debe mover la ruta de los assets.
+def test_computo_y_assets_en_mapbiomas_fire():
+    # Todo del lado de mapbiomas-fire: muchos intérpretes no tienen acceso a mapbiomas-colombia.
     assert m0.PROYECTO_EE == "mapbiomas-fire-485203"
-    assert m0.ASSETS == "projects/mapbiomas-colombia/assets/FIRE"
+    assert m0.ASSETS == "projects/mapbiomas-fire-485203/assets/FIRE"
 
 
 def test_escribir_nuevo_no_pisa(almacen):

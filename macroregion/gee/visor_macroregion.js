@@ -17,10 +17,10 @@
 // ---------------------------------------------------------------
 // 1. Configuración
 // ---------------------------------------------------------------
-var COLECCION = 'projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/MONITOR_01/RF_MONTHLY/rf_macroregion_monthly';
+var COLECCION = 'projects/mapbiomas-fire-485203/assets/FIRE/CATALOG_01/MONITOR_01/RF_MONTHLY/rf_macroregion_monthly';
 // Los mosaicos del toolkit: una colección por banda, imágenes con period_key aaaa_mm (los mismos que usa el 06 de Luis)
 var MOSAICO = 'projects/mapbiomas-colombia/assets/FIRE/CATALOG_01/LIBRARY_IMAGES/SENTINEL2/MONTHLY/MINNBR/';
-var regiones = ee.FeatureCollection('projects/mapbiomas-colombia/assets/FIRE/AUXILIARY_DATA/regiones_fuego_colombia_v1');
+var regiones = ee.FeatureCollection('projects/mapbiomas-fire-485203/assets/FIRE/AUXILIARY_DATA/regiones_fuego_colombia_v1');
 var VIIRS = ee.ImageCollection('NASA/LANCE/NOAA20_VIIRS/C2').merge(ee.ImageCollection('NASA/LANCE/SNPP_VIIRS/C2'));
 var TODAS = 'todas';
 
